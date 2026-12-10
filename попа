@@ -1,0 +1,2353 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Хардкор MMO — Остров</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;overflow:hidden;background:#000;font-family:system-ui,sans-serif;user-select:none}
+  canvas#c{display:block}
+  #hud{position:fixed;top:12px;left:12px;color:#fff;text-shadow:1px 1px 3px #000;pointer-events:none;font-size:14px;z-index:20}
+  .hpbar{width:240px;height:20px;background:#400;border-radius:3px;overflow:hidden;border:2px solid #fff}
+  .hpfill{height:100%;background:linear-gradient(#f44,#a00);transition:width .1s}
+  #hptext{margin-top:3px;font-weight:bold}
+  #locname{margin-top:8px;font-weight:bold;font-size:18px}
+  #coins{margin-top:4px;font-weight:bold}
+  #pet-display{margin-top:4px;font-size:13px;color:#8f8;font-weight:bold}
+  #effect-display{margin-top:6px;font-weight:bold;font-size:13px}
+  #cooldown-display{margin-top:4px;color:#faa;font-size:12px;font-weight:bold}
+  #target{margin-top:6px;font-size:13px;color:#f88}
+  #hud-buttons{margin-top:8px;pointer-events:auto}
+  .hud-btn{background:rgba(30,40,70,.9);border:2px solid #4a6a8a;color:#fff;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:bold;margin-right:4px;margin-bottom:4px}
+  .hud-btn:hover{background:rgba(50,70,120,.9)}
+  #hint{position:fixed;top:12px;right:12px;color:#aaa;font-size:11px;text-align:right;text-shadow:1px 1px 3px #000;pointer-events:none;line-height:1.6;z-index:20}
+  #minimap{position:fixed;bottom:12px;right:12px;border:2px solid #fff;background:#000;z-index:20}
+  #zoomlabel{position:fixed;bottom:12px;left:12px;color:#aaa;font-size:12px;text-shadow:1px 1px 3px #000;pointer-events:none;z-index:20}
+  #deathscreen{position:fixed;inset:0;background:rgba(60,0,0,.9);color:#fff;display:none;justify-content:center;align-items:center;flex-direction:column;font-size:28px;font-weight:bold;text-align:center;z-index:100}
+  #deathscreen small{font-size:15px;font-weight:normal;color:#faa;line-height:1.8;margin-top:6px}
+  #toast{position:fixed;bottom:60px;left:50%;transform:translateX(-50%);color:#fff;background:rgba(0,0,0,.85);padding:8px 18px;border-radius:6px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:50}
+  #loading-screen{position:fixed;inset:0;background:#000;display:none;z-index:200;justify-content:center;align-items:center;flex-direction:column;color:#fff;font-size:20px;font-weight:bold}
+  #loading-screen.active{display:flex}
+  .spinner{width:60px;height:60px;border:4px solid #333;border-top:4px solid #4af;border-radius:50%;animation:spin 1s linear infinite;margin-bottom:24px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #channel-bar{display:none;position:fixed;bottom:150px;left:50%;transform:translateX(-50%);z-index:40;width:300px;text-align:center}
+  #channel-label{color:#fff;font-weight:bold;margin-bottom:6px;text-shadow:1px 1px 3px #000;font-size:14px}
+  #channel-bg{height:16px;background:#222;border:2px solid #fff;border-radius:4px;overflow:hidden}
+  #channel-fill{height:100%;width:0%;background:linear-gradient(90deg,#4af,#8f8);transition:width .05s}
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;z-index:60;justify-content:center;align-items:center}
+  .overlay.open{display:flex}
+  .panel{width:700px;max-width:95vw;max-height:90vh;overflow-y:auto;background:linear-gradient(#1a1a24,#12121a);border:2px solid #4a4a6a;border-radius:10px;padding:20px;color:#eee;box-shadow:0 10px 40px rgba(0,0,0,.7)}
+  .panel h2{margin:0 0 14px;font-size:20px;display:flex;justify-content:space-between;align-items:center}
+  .panel h2 .close{cursor:pointer;color:#f66;font-size:22px}
+  .panel .section{margin-bottom:14px}
+  .section-title{font-size:13px;color:#aaa;margin-bottom:6px}
+  .item-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+  .item-cell{aspect-ratio:1;background:#0a0a10;border:2px solid #3a3a5a;border-radius:5px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:22px;position:relative}
+  .item-cell:hover{border-color:#8f8fff;transform:scale(1.05)}
+  .item-cell.empty{cursor:default;opacity:.3}
+  .item-cell.empty:hover{border-color:#3a3a5a;transform:none}
+  .item-cell .count{position:absolute;bottom:2px;right:4px;font-size:11px;font-weight:bold;color:#fff;text-shadow:1px 1px 2px #000}
+  .item-cell .dur{position:absolute;bottom:2px;left:2px;right:2px;height:3px;background:#400;border-radius:1px;overflow:hidden}
+  .item-cell .dur-fill{height:100%}
+  .item-cell.t1{border-color:#555}.item-cell.t2{border-color:#4a4}.item-cell.t3{border-color:#4af}.item-cell.t4{border-color:#f4a}.item-cell.t5{border-color:#f84;box-shadow:inset 0 0 8px rgba(255,140,80,.5)}
+  .buy-btn{background:#2a3a5a;border:2px solid #4a6a8a;color:#fff;padding:12px 16px;border-radius:6px;cursor:pointer;font-size:15px;display:flex;justify-content:space-between;align-items:center;font-weight:bold}
+  .buy-btn:hover{background:#3a4a7a}.buy-btn:disabled{opacity:.4;cursor:not-allowed}
+  .shop-tabs{display:flex;gap:8px;margin-bottom:12px}
+  .shop-tab{background:#1a1a24;border:2px solid #3a3a5a;color:#aaa;padding:10px 16px;border-radius:6px;cursor:pointer;font-size:14px;font-weight:bold;flex:1}
+  .shop-tab.active{background:#2a3a5a;color:#fff;border-color:#4a6a8a}
+  .shop-search{width:100%;padding:10px 14px;background:#0a0a10;border:2px solid #3a3a5a;border-radius:6px;color:#fff;font-size:14px;margin-bottom:12px;font-family:inherit;outline:none}
+  #shop-list{max-height:400px;overflow-y:auto}
+  .shop-row{display:flex;align-items:center;gap:12px;padding:8px 12px;background:#0f0f18;border:1px solid #2a2a3a;border-radius:6px;margin-bottom:6px}
+  .shop-icon{font-size:24px;width:36px;text-align:center}
+  .shop-info{flex:1;min-width:0}
+  .shop-name{font-weight:bold;font-size:14px}
+  .shop-desc{font-size:11px;color:#888}
+  .shop-count{color:#ffd700;font-weight:bold;min-width:40px;text-align:right}
+  .shop-btn{background:#2a3a5a;border:2px solid #4a6a8a;color:#fff;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:bold;white-space:nowrap}
+  .shop-btn:hover{background:#3a4a7a}.shop-btn:disabled{opacity:.4;cursor:not-allowed}
+  .shop-empty{text-align:center;color:#888;padding:20px;font-size:13px}
+  #inv-overlay{display:none}#inv-overlay.open{display:block}
+  #inv-panel{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:700px;max-width:95vw;background:linear-gradient(#1a1a24,#12121a);border:2px solid #4a4a6a;border-radius:10px;padding:16px;color:#eee;box-shadow:0 10px 40px rgba(0,0,0,.7)}
+  #inv-title{font-size:18px;font-weight:bold;margin-bottom:12px;display:flex;justify-content:space-between}
+  #inv-title .close{cursor:pointer;color:#f66}
+  #equip-slots{display:flex;gap:10px;margin-bottom:10px}
+  .eq-slot{width:90px;height:90px;background:#0a0a10;border:2px solid #4a4a6a;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;position:relative}
+  .eq-slot:hover{border-color:#8f8fff}
+  .eq-slot .slot-label{font-size:10px;color:#888;position:absolute;top:4px}
+  .eq-slot .icon{font-size:28px}
+  .eq-slot .dur-bar{position:absolute;bottom:6px;left:6px;right:6px;height:4px;background:#400;border-radius:2px;overflow:hidden}
+  .eq-slot .dur-fill{height:100%;background:#4f4}
+  #toolbelt{display:flex;gap:8px;margin-bottom:10px;padding:10px;background:#0a0a10;border-radius:8px;border:1px solid #2a2a3a}
+  .tool-slot{width:60px;height:60px;background:#1a1a24;border:2px solid #3a3a5a;border-radius:6px;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative}
+  .tool-slot:hover{border-color:#8f8fff}
+  .tool-slot.filled{border-color:#4a4}
+  .tool-slot .tool-placeholder{font-size:24px;opacity:.25}
+  .tool-slot .tool-icon{font-size:28px}
+  .tool-slot .tool-tier{position:absolute;bottom:2px;right:4px;font-size:11px;font-weight:bold;color:#ffd700;text-shadow:1px 1px 2px #000}
+  #inv-sep{height:1px;background:#4a4a6a;margin:8px 0}
+  #inv-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+  .inv-slot{aspect-ratio:1;background:#0a0a10;border:2px solid #3a3a5a;border-radius:5px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:24px;position:relative}
+  .inv-slot:hover{border-color:#8f8fff;transform:scale(1.05)}
+  .inv-slot.empty{cursor:default}.inv-slot.empty:hover{border-color:#3a3a5a;transform:none}
+  .inv-slot .count{position:absolute;bottom:2px;right:4px;font-size:12px;font-weight:bold;color:#fff;text-shadow:1px 1px 2px #000}
+  .inv-slot .dur{position:absolute;bottom:2px;left:2px;right:2px;height:3px;background:#400;border-radius:1px;overflow:hidden}
+  .inv-slot .dur-fill{height:100%}
+  .inv-slot.t1{border-color:#555}.inv-slot.t2{border-color:#4a4;box-shadow:inset 0 0 8px rgba(70,200,70,.25)}.inv-slot.t3{border-color:#4af}.inv-slot.t4{border-color:#f4a;box-shadow:inset 0 0 8px rgba(240,80,180,.4)}.inv-slot.t5{border-color:#f84;box-shadow:inset 0 0 8px rgba(255,140,80,.55)}
+  .inv-slot.weapon{background:rgba(180,50,50,0.25)}
+  .inv-slot.armor{background:rgba(50,80,180,0.25)}
+  .inv-slot.resource{background:rgba(50,140,50,0.2)}
+  .inv-slot.tool{background:rgba(180,120,50,0.25)}
+  .inv-slot.jewelry{background:rgba(180,50,180,0.25)}
+  .inv-slot.consumable{background:rgba(50,180,180,0.25)}
+  #inv-gold{margin-top:12px;text-align:right;color:#ffd700;font-weight:bold}
+  #inv-help{margin-top:8px;font-size:11px;color:#888;text-align:center}
+  #inv-tooltip{position:fixed;background:rgba(0,0,0,.95);color:#fff;padding:8px 12px;border:1px solid #4a4a6a;border-radius:5px;font-size:12px;pointer-events:none;z-index:80;display:none;max-width:250px;line-height:1.5}
+  #inv-tooltip .tt-name{font-weight:bold;margin-bottom:4px}
+  #inv-tooltip .tt-stat{color:#8f8}#inv-tooltip .tt-warn{color:#f88}
+  #worldmap-overlay{display:none;flex-direction:column}#worldmap-overlay.open{display:flex}
+  #worldmap-title{color:#fff;font-size:24px;margin-bottom:16px;font-weight:bold}
+  #worldmap-grid{display:grid;gap:3px}
+  .wm-cell{border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-weight:bold;border:2px solid transparent;text-shadow:1px 1px 3px #000;font-size:11px;padding:4px}
+  .wm-cell.current{border-color:#fff;box-shadow:0 0 12px rgba(255,255,255,.6)}
+  .wm-city{background:linear-gradient(#2a6a2a,#1a4a1a)}
+  .wm-middle{background:linear-gradient(#5a7a1a,#3a5a10)}
+  .wm-danger{background:linear-gradient(#7a4a10,#4a2a08)}
+  .wm-death{background:linear-gradient(#4a0a0a,#2a0000)}
+  .wm-water{background:linear-gradient(#1a3a6a,#0a1a4a)}
+  #worldmap-help{color:#888;margin-top:16px;font-size:12px}
+  .craft-recipe{padding:10px;background:#0f0f18;border:1px solid #2a2a3a;border-radius:6px;margin-bottom:6px}
+  .craft-recipe-row{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+  .craft-recipe-name{flex:1;font-weight:bold;font-size:13px}
+  .craft-recipe-cost{font-size:11px;color:#aaa}
+  .craft-recipe-btn{background:#2a3a5a;border:2px solid #4a6a8a;color:#fff;padding:5px 10px;border-radius:5px;cursor:pointer;font-size:12px;font-weight:bold}
+  .craft-recipe-btn:hover{background:#3a4a7a}.craft-recipe-btn:disabled{opacity:.4;cursor:not-allowed}
+  .tree-branch{padding:12px;background:#0f0f18;border:2px solid #2a2a3a;border-radius:8px;margin-bottom:10px}
+  .tree-branch-header{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+  .tree-branch-icon{font-size:26px}
+  .tree-branch-info{flex:1}
+  .tree-branch-name{font-weight:bold;font-size:14px}
+  .tree-branch-bonus{font-size:11px;color:#888}
+  .tree-branch-level{font-size:16px;font-weight:bold;color:#ffd700}
+  .tree-xp-bar{height:10px;background:#222;border-radius:5px;overflow:hidden}
+  .tree-xp-fill{height:100%;background:linear-gradient(90deg,#4af,#8f8);transition:width .3s}
+  .tree-xp-text{font-size:11px;color:#aaa;margin-top:4px;text-align:right}
+  .menu-overlay{position:fixed;inset:0;z-index:300;background:radial-gradient(ellipse at center,#1a2a3e 0%,#050510 100%);display:flex;flex-direction:column;justify-content:center;align-items:center;color:#fff}
+  .menu-title{font-size:64px;font-weight:bold;background:linear-gradient(#ffcc66,#aa6600);-webkit-background-clip:text;-webkit-text-fill-color:transparent;text-shadow:0 0 20px rgba(255,180,80,.4);letter-spacing:6px;margin-bottom:8px}
+  .menu-subtitle{font-size:16px;color:#888;margin-bottom:60px;letter-spacing:4px}
+  .menu-btn{background:linear-gradient(#2a3a5a,#1a2a4a);border:2px solid #4a6a8a;color:#fff;padding:16px 60px;border-radius:8px;cursor:pointer;font-size:18px;font-weight:bold;margin:8px;min-width:280px;letter-spacing:2px;transition:all .15s}
+  .menu-btn:hover{background:linear-gradient(#3a4a7a,#2a3a5a);transform:scale(1.05)}
+  .settings-tabs{display:flex;gap:8px;margin-bottom:20px}
+  .stab{background:#1a1a24;border:2px solid #3a3a5a;color:#aaa;padding:12px 20px;border-radius:6px;cursor:pointer;font-size:14px;font-weight:bold}
+  .stab.active{background:#2a3a5a;color:#fff;border-color:#4a6a8a}
+  #settings-content{width:500px;min-height:300px;padding:20px;background:rgba(0,0,0,.5);border-radius:8px;border:1px solid #2a2a3a;margin-bottom:20px}
+  .setting-row{padding:12px 0;border-bottom:1px solid #2a2a3a;display:flex;justify-content:space-between;align-items:center}
+  .setting-row:last-child{border-bottom:none}
+  .setting-label{color:#ccc;font-size:14px}
+  .setting-ctrl{display:flex;gap:8px;align-items:center}
+  .setting-btn{background:#2a3a5a;border:2px solid #4a6a8a;color:#fff;padding:6px 14px;border-radius:5px;cursor:pointer;font-size:13px;font-weight:bold}
+  .setting-btn.active{background:#4a6a8a}
+  .setting-btn:hover{background:#3a4a7a}
+  .setting-slider{width:200px}
+  .key-row{display:flex;justify-content:space-between;padding:6px 0;color:#ccc;font-size:13px}
+  .port-row{display:flex;align-items:center;gap:10px;padding:10px;background:#0f0f18;border:1px solid #2a2a3a;border-radius:6px;margin-bottom:6px}
+</style>
+</head>
+<body>
+<div class="menu-overlay" id="start-menu">
+  <div class="menu-title">ХАРДКОР MMO</div>
+  <div class="menu-subtitle">ОСТРОВ ВОЙНЫ</div>
+  <button class="menu-btn" id="btn-play">▶ ИГРАТЬ</button>
+  <button class="menu-btn" id="btn-settings">⚙ НАСТРОЙКИ</button>
+  <button class="menu-btn" id="btn-exit">✖ ВЫХОД</button>
+</div>
+<div class="menu-overlay" id="settings-menu" style="display:none">
+  <div class="menu-title" style="font-size:42px">НАСТРОЙКИ</div>
+  <div class="settings-tabs">
+    <button class="stab active" data-tab="sound">🔊 Звук</button>
+    <button class="stab" data-tab="keys">⌨ Клавиши</button>
+    <button class="stab" data-tab="graphics">🖼 Графика</button>
+    <button class="stab" data-tab="lang">🌍 Язык</button>
+  </div>
+  <div id="settings-content"></div>
+  <button class="menu-btn" id="btn-settings-back" style="padding:10px 40px;font-size:15px;min-width:200px">← НАЗАД</button>
+</div>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div class="hpbar"><div class="hpfill" id="hpfill" style="width:100%"></div></div>
+  <div id="hptext">100 / 100</div>
+  <div id="locname">🏛 Город</div>
+  <div id="coins">💰 0🥉</div>
+  <div id="pet-display" style="display:none"></div>
+  <div id="effect-display" style="display:none"></div>
+  <div id="cooldown-display" style="display:none"></div>
+  <div id="target"></div>
+  <div id="hud-buttons">
+    <button class="hud-btn" id="btn-tree">🌳 K</button>
+    <button class="hud-btn" id="btn-map">🗺 M</button>
+    <button class="hud-btn" id="btn-inv">🎒 I</button>
+  </div>
+</div>
+<div id="hint">ЛКМ — идти/атаковать/собирать<br>ПКМ у NPC — интерфейс<br>K — прокачка · R — верхом<br>I — инвентарь · Q — зелье<br>M — карта · Колесо — зум</div>
+<canvas id="minimap" width="200" height="200"></canvas>
+<div id="zoomlabel">Zoom: 1.0×</div>
+<div id="deathscreen"><div id="deathtext"></div><small>Возрождение через <span id="rtimer">3</span>...</small></div>
+<div id="toast"></div>
+<div id="loading-screen"><div class="spinner"></div><div id="loading-text">Загрузка...</div></div>
+<div id="channel-bar"><div id="channel-label">Сбор...</div><div id="channel-bg"><div id="channel-fill"></div></div></div>
+<div id="worldmap-overlay" class="overlay"><div id="worldmap-title">🗺 Карта мира</div><div id="worldmap-grid"></div><div id="worldmap-help">M или Esc — закрыть</div></div>
+<div id="tree-overlay" class="overlay"><div class="panel" style="width:520px"><h2><span>🌳 Дерево прокачки</span><span class="close" id="tree-close">✕</span></h2><div id="tree-body"></div></div></div>
+<div id="blacksmith-overlay" class="overlay"><div class="panel" style="width:520px"><h2><span>🔨 Кузница</span><span class="close" id="blacksmith-close">✕</span></h2>
+  <button class="buy-btn" id="bs-repair-all" style="width:100%;margin-bottom:6px"><span>Починить всё</span><span id="bs-repair-all-cost">0🥉</span></button>
+  <button class="buy-btn" id="bs-repair-eq" style="width:100%;margin-bottom:6px"><span>Починить экипировку</span><span id="bs-repair-eq-cost">0🥉</span></button>
+  <div style="text-align:right;font-weight:bold;margin-top:14px">💰 <span id="bs-gold">0</span>🥉</div></div></div>
+<div id="shop-overlay" class="overlay"><div class="panel" style="width:600px"><h2><span>🏪 Торговец</span><span class="close" id="shop-close">✕</span></h2>
+  <div class="shop-tabs"><button class="shop-tab active" data-tab="buy">🛒 Купить</button><button class="shop-tab" data-tab="sell">💰 Продать</button></div>
+  <input class="shop-search" id="shop-search" type="text" placeholder="🔍 Поиск...">
+  <div id="shop-list"></div>
+  <div style="text-align:right;font-weight:bold;margin-top:14px">💰 <span id="shop-gold">0</span>🥉</div></div></div>
+<div id="bank-overlay" class="overlay"><div class="panel" style="width:480px"><h2><span>🏦 Банк</span><span class="close" id="bank-close">✕</span></h2>
+  <div style="margin-bottom:16px;padding:14px;background:#0a0a10;border-radius:6px;text-align:center;line-height:1.8">
+    <div style="color:#888;font-size:12px">🎒 Кошелёк</div>
+    <div style="font-size:18px;font-weight:bold"><span id="bank-c">0</span>🥉 · <span id="bank-s">0</span>🥈 · <span id="bank-g">0</span>🥇</div>
+    <div style="color:#888;font-size:12px;margin-top:10px">🏦 Счёт</div>
+    <div style="font-size:18px;font-weight:bold"><span id="bank-bc">0</span>🥉 · <span id="bank-bs">0</span>🥈 · <span id="bank-bg">0</span>🥇</div></div>
+  <button class="buy-btn" id="bank-conv-silver" style="width:100%;margin-bottom:6px"><span>1000🥉 → 1🥈</span><span id="bank-conv-silver-status">—</span></button>
+  <button class="buy-btn" id="bank-conv-gold" style="width:100%;margin-bottom:12px"><span>1000🥈 → 1🥇</span><span id="bank-conv-gold-status">—</span></button>
+  <button class="buy-btn" id="bank-dec-silver" style="width:100%;margin-bottom:6px"><span>1🥈 → 1000🥉</span><span id="bank-dec-silver-status">—</span></button>
+  <button class="buy-btn" id="bank-dec-gold" style="width:100%;margin-bottom:12px"><span>1🥇 → 1000🥈</span><span id="bank-dec-gold-status">—</span></button>
+  <button class="buy-btn" id="bank-deposit" style="width:100%;margin-bottom:6px"><span>💰 Положить всё</span><span></span></button>
+  <button class="buy-btn" id="bank-withdraw" style="width:100%"><span>💰 Забрать всё</span><span></span></button></div></div>
+<div id="tamer-overlay" class="overlay"><div class="panel" style="width:520px"><h2><span>🐾 Приручатель</span><span class="close" id="tamer-close">✕</span></h2><div id="tamer-body"></div></div></div>
+<div id="craft-overlay" class="overlay"><div class="panel" style="width:600px"><h2><span id="craft-title">Крафт</span><span class="close" id="craft-close">✕</span></h2><div id="craft-body"></div></div></div>
+<div id="storage-overlay" class="overlay"><div class="panel"><h2><span>📦 Склад</span><span class="close" id="storage-close">✕</span></h2>
+  <div class="section"><div class="section-title">🎒 Инвентарь</div><div class="item-grid" id="storage-inv-grid"></div></div>
+  <div class="section"><div class="section-title">📦 Склад</div><div class="item-grid" id="storage-grid"></div></div></div></div>
+<div id="school-overlay" class="overlay"><div class="panel" style="width:520px"><h2><span>🏫 Школа</span><span class="close" id="school-close">✕</span></h2>
+  <div style="color:#ccc;line-height:1.8;padding:14px;background:#0a0a10;border-radius:6px">
+    <p><b>Как играть:</b></p>
+    <p>· ЛКМ по земле — идти<br>· ЛКМ по мобу — атаковать<br>· ЛКМ по ресурсу — собирать (нужен инструмент)<br>· ПКМ у NPC — интерфейс<br>· Фонтан — бросить монетку на эффект</p>
+    <p><b>Советы:</b></p>
+    <p>· Инструмент ур. N добывает ресурсы N-1, N, N+1<br>· Кол-во ресурсов: 1-2 ур — 3 шт, 3-4 ур — 2 шт, 5 ур — 1 шт<br>· Медь с мобов, серебро в опасных, золото через банк<br>· Порт — телепорт между городами<br>· Горы в центре непроходимы</p>
+  </div></div></div>
+<div id="port-overlay" class="overlay"><div class="panel" style="width:520px"><h2><span>⚓ Порт</span><span class="close" id="port-close">✕</span></h2>
+  <div class="section-title">Выбери город</div>
+  <div id="port-list"></div></div></div>
+<div id="inv-overlay" class="overlay"><div id="inv-panel">
+  <div id="inv-title"><span>🎒 Инвентарь</span><span class="close" id="inv-close">✕</span></div>
+  <div id="equip-slots">
+    <div class="eq-slot" data-eq="weapon"><div class="slot-label">ОРУЖИЕ</div><div class="icon" id="eq-weapon-icon">—</div><div class="dur-bar"><div class="dur-fill" id="eq-weapon-dur" style="width:0%"></div></div></div>
+    <div class="eq-slot" data-eq="armor"><div class="slot-label">БРОНЯ</div><div class="icon" id="eq-armor-icon">—</div><div class="dur-bar"><div class="dur-fill" id="eq-armor-dur" style="width:0%"></div></div></div>
+    <div class="eq-slot" data-eq="jewelry"><div class="slot-label">БИЖУТЕРИЯ</div><div class="icon" id="eq-jewelry-icon">—</div></div>
+  </div>
+  <div class="section-title" style="margin-bottom:6px">🛠 Инструменты</div>
+  <div id="toolbelt">
+    <div class="tool-slot" data-tool="axe"><div class="tool-placeholder">🪓</div></div>
+    <div class="tool-slot" data-tool="pickaxe"><div class="tool-placeholder">⛏️</div></div>
+    <div class="tool-slot" data-tool="knife"><div class="tool-placeholder">🔪</div></div>
+    <div class="tool-slot" data-tool="sickle"><div class="tool-placeholder">🌾</div></div>
+    <div class="tool-slot" data-tool="hammer"><div class="tool-placeholder">🔨</div></div>
+  </div>
+  <div id="inv-sep"></div>
+  <div id="inv-grid"></div>
+  <div id="inv-gold"></div>
+  <div id="inv-help">Клик — надеть/использовать.</div>
+</div></div>
+<div id="inv-tooltip"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ========== НАСТРОЙКИ ==========
+const SETTINGS_KEY = 'mmo_settings_v1';
+let settings = { volume: 70, graphics: 'high', language: 'ru' };
+try { const s = localStorage.getItem(SETTINGS_KEY); if (s) Object.assign(settings, JSON.parse(s)); } catch(e){}
+function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch(e){} }
+function applyGraphics() {
+  if (!renderer) return;
+  const r = settings.graphics === 'low' ? 0.7 : settings.graphics === 'medium' ? 1.0 : Math.min(devicePixelRatio, 2);
+  renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight);
+}
+let currentSettingsTab = 'sound';
+document.querySelectorAll('.stab').forEach(b => b.addEventListener('click', () => {
+  currentSettingsTab = b.dataset.tab;
+  document.querySelectorAll('.stab').forEach(x => x.classList.toggle('active', x === b));
+  renderSettingsContent();
+}));
+function renderSettingsContent() {
+  const c = document.getElementById('settings-content');
+  if (currentSettingsTab === 'sound') {
+    c.innerHTML = `<div class="setting-row"><span class="setting-label">🔊 Громкость</span><div class="setting-ctrl"><input type="range" class="setting-slider" id="snd-vol" min="0" max="100" value="${settings.volume}"><span id="snd-vol-text">${settings.volume}%</span></div></div>`;
+    document.getElementById('snd-vol').addEventListener('input', e => { settings.volume = +e.target.value; document.getElementById('snd-vol-text').textContent = settings.volume + '%'; saveSettings(); });
+  } else if (currentSettingsTab === 'keys') {
+    c.innerHTML = `<div class="key-row"><span>Движение</span><span>W A S D</span></div>
+      <div class="key-row"><span>Инвентарь</span><span>I</span></div>
+      <div class="key-row"><span>Карта</span><span>M</span></div>
+      <div class="key-row"><span>Прокачка</span><span>K</span></div>
+      <div class="key-row"><span>Зелье</span><span>Q</span></div>
+      <div class="key-row"><span>Верхом</span><span>R</span></div>
+      <div class="key-row"><span>Взаимодействие</span><span>E</span></div>`;
+  } else if (currentSettingsTab === 'graphics') {
+    const q = (v) => settings.graphics === v ? 'active' : '';
+    c.innerHTML = `<div class="setting-row"><span class="setting-label">Качество</span><div class="setting-ctrl">
+      <button class="setting-btn ${q('low')}" data-q="low">Низкое</button>
+      <button class="setting-btn ${q('medium')}" data-q="medium">Среднее</button>
+      <button class="setting-btn ${q('high')}" data-q="high">Высокое</button></div></div>`;
+    c.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => { settings.graphics = b.dataset.q; saveSettings(); applyGraphics(); renderSettingsContent(); }));
+  } else if (currentSettingsTab === 'lang') {
+    const r = settings.language === 'ru' ? 'active' : '';
+    const e = settings.language === 'en' ? 'active' : '';
+    c.innerHTML = `<div class="setting-row"><span class="setting-label">Язык</span><div class="setting-ctrl">
+      <button class="setting-btn ${r}" data-l="ru">Русский</button>
+      <button class="setting-btn ${e}" data-l="en">English</button></div></div>`;
+    c.querySelectorAll('[data-l]').forEach(b => b.addEventListener('click', () => { settings.language = b.dataset.l; saveSettings(); renderSettingsContent(); }));
+  }
+}
+document.getElementById('btn-settings').addEventListener('click', () => { document.getElementById('start-menu').style.display = 'none'; document.getElementById('settings-menu').style.display = 'flex'; renderSettingsContent(); });
+document.getElementById('btn-settings-back').addEventListener('click', () => { document.getElementById('settings-menu').style.display = 'none'; document.getElementById('start-menu').style.display = 'flex'; });
+document.getElementById('btn-exit').addEventListener('click', () => { if (confirm('Выйти?')) { try { window.close(); } catch(e){} alert('Закрой вкладку'); } });
+let gameStarted = false;
+document.getElementById('btn-play').addEventListener('click', () => { document.getElementById('start-menu').style.display = 'none'; if (!gameStarted) { gameStarted = true; startGame(); } });
+function startGame() { initThree(); rebuildAll(); initCameraNow(); applyGraphics(); requestAnimationFrame(loop); }
+
+// ========== ITEMS ==========
+const ITEMS = {};
+const RES_NAMES = {wood:'Дерево',stone:'Камень',leather:'Кожа',ore:'Руда',fiber:'Волокно'};
+const RES_ICONS = {wood:'🪵',stone:'🪨',leather:'🟫',ore:'⛏️',fiber:'🌾'};
+const RES_VALUES = {wood:2,stone:2,leather:3,ore:8,fiber:4};
+for (const k in RES_NAMES) for (let t = 1; t <= 5; t++) {
+  ITEMS[k+'_'+t] = {name: RES_NAMES[k]+' ['+t+']', type:'resource', tier:t, stack:999, value: RES_VALUES[k]*t*t, icon: RES_ICONS[k]};
+}
+const CRAFTED = {
+  plank:{name:'Доски',icon:'🪚',value:10}, stone_block:{name:'Каменный блок',icon:'🧱',value:8},
+  leather_treated:{name:'Обработанная кожа',icon:'🟤',value:12}, iron_ingot:{name:'Слиток',icon:'🔩',value:30},
+  cloth:{name:'Ткань',icon:'🧵',value:20}
+};
+for (const k in CRAFTED) for (let t = 1; t <= 5; t++) {
+  ITEMS[k+'_'+t] = {name: CRAFTED[k].name+' ['+t+']', type:'resource', tier:t, stack:999, value: CRAFTED[k].value*t*t, icon: CRAFTED[k].icon};
+}
+const SWORD_NAMES = ['Ржавый меч','Железный меч','Стальной меч','Мифриловый меч','Драконий меч'];
+const SWORD_ICONS = ['🗡️','⚔️','🔪','⚔️','🔪'];
+const SWORD_STATS = [{d:8,du:100},{d:20,du:150},{d:40,du:200},{d:70,du:250},{d:120,du:300}];
+for (let t = 1; t <= 5; t++) {
+  const s = SWORD_STATS[t-1];
+  ITEMS['sword_'+t] = {name: SWORD_NAMES[t-1]+' ['+t+']', type:'weapon', tier:t, damage:s.d, maxDurability:s.du, value:20*t*t*t, icon: SWORD_ICONS[t-1]};
+}
+const ARMOR_NAMES = ['Кожаная куртка','Железная броня','Стальная броня','Мифриловая броня','Драконья броня'];
+const ARMOR_ICONS = ['🧥','🛡️','🏰','🛡️','🏰'];
+const ARMOR_STATS = [{hp:50,du:100},{hp:120,du:150},{hp:220,du:200},{hp:350,du:250},{hp:500,du:300}];
+for (let t = 1; t <= 5; t++) {
+  const a = ARMOR_STATS[t-1];
+  ITEMS['armor_'+t] = {name: ARMOR_NAMES[t-1]+' ['+t+']', type:'armor', tier:t, hpBonus:a.hp, maxDurability:a.du, value:20*t*t*t, icon: ARMOR_ICONS[t-1]};
+}
+const TOOL_NAMES = {axe:'Топор',pickaxe:'Кирка',knife:'Нож',sickle:'Серп',hammer:'Молот'};
+const TOOL_ICONS = {axe:'🪓',pickaxe:'⛏️',knife:'🔪',sickle:'🌾',hammer:'🔨'};
+const TOOL_DUR = [100,150,200,250,300];
+for (const kind in TOOL_NAMES) for (let t = 1; t <= 5; t++) {
+  ITEMS[kind+'_'+t] = {name: TOOL_NAMES[kind]+' ['+t+']', type:'tool', toolType:kind, tier:t, stack:1, value: 30*t*t, maxDurability: TOOL_DUR[t-1], icon: TOOL_ICONS[kind]};
+}
+ITEMS.potion_heal = {name:'Зелье лечения', type:'consumable', tier:2, stack:20, heal:50, value:15, icon:'🧪'};
+ITEMS.amulet_luck = {name:'Амулет удачи', type:'jewelry', tier:2, value:300, icon:'📿', bonus:'gold', amount:10};
+ITEMS.ring_power = {name:'Кольцо силы', type:'jewelry', tier:2, value:300, icon:'💍', bonus:'damage', amount:5};
+ITEMS.bracelet_def = {name:'Браслет защиты', type:'jewelry', tier:2, value:300, icon:'🔮', bonus:'hp', amount:20};
+
+const SHOP_BUY = [
+  {id:'potion_heal',price:20},
+  {id:'sword_1',price:50},{id:'sword_2',price:250},{id:'sword_3',price:800},{id:'sword_4',price:2500},{id:'sword_5',price:8000},
+  {id:'armor_1',price:50},{id:'armor_2',price:250},{id:'armor_3',price:800},{id:'armor_4',price:2500},{id:'armor_5',price:8000},
+  {id:'axe_1',price:30},{id:'pickaxe_1',price:40},{id:'knife_1',price:25},{id:'sickle_1',price:25},{id:'hammer_1',price:35},
+  {id:'amulet_luck',price:600},{id:'ring_power',price:600},{id:'bracelet_def',price:600}
+];
+const PETS = {
+  wolf:{id:'wolf',name:'Волк',icon:'🐺',price:500,bonus:'damage',amount:5,desc:'+5 урона'},
+  boar:{id:'boar',name:'Кабан',icon:'🐗',price:500,bonus:'hp',amount:30,desc:'+30 макс.HP'},
+  fox:{id:'fox',name:'Лиса',icon:'🦊',price:500,bonus:'speed',amount:10,desc:'+10% скорость'},
+  horse:{id:'horse',name:'Лошадь',icon:'🐴',price:800,bonus:'mount',amount:80,desc:'+80% скорость (R)'}
+};
+const CRAFT_RECIPES = {
+  smelter:{name:'Плавильня',icon:'🔥',recipes:[]}, stonemason:{name:'Камнерезка',icon:'⛏️',recipes:[]},
+  sawmill:{name:'Лесопилка',icon:'🪚',recipes:[]}, tannery:{name:'Кожевня',icon:'🟤',recipes:[]},
+  textile:{name:'Текстильная',icon:'🧵',recipes:[]}, toolsmith:{name:'Инструментария',icon:'⚙️',recipes:[]},
+  weaponsmith:{name:'Оружейник',icon:'⚔️',recipes:[]}, armorer:{name:'Броник',icon:'🛡️',recipes:[]},
+  jeweler:{name:'Бижутерная',icon:'💎',recipes:[]}
+};
+for (let t = 1; t <= 5; t++) {
+  CRAFT_RECIPES.smelter.recipes.push({inputs:[{id:'ore_'+t,count:2}],output:{id:'iron_ingot_'+t,count:1}});
+  CRAFT_RECIPES.stonemason.recipes.push({inputs:[{id:'stone_'+t,count:2}],output:{id:'stone_block_'+t,count:1}});
+  CRAFT_RECIPES.sawmill.recipes.push({inputs:[{id:'wood_'+t,count:2}],output:{id:'plank_'+t,count:2}});
+  CRAFT_RECIPES.tannery.recipes.push({inputs:[{id:'leather_'+t,count:2}],output:{id:'leather_treated_'+t,count:1}});
+  CRAFT_RECIPES.textile.recipes.push({inputs:[{id:'fiber_'+t,count:3}],output:{id:'cloth_'+t,count:1}});
+  CRAFT_RECIPES.toolsmith.recipes.push({inputs:[{id:'plank_'+t,count:t*2},{id:'iron_ingot_'+t,count:t}],output:{id:'axe_'+t,count:1}});
+  CRAFT_RECIPES.toolsmith.recipes.push({inputs:[{id:'plank_'+t,count:t},{id:'iron_ingot_'+t,count:t*2}],output:{id:'pickaxe_'+t,count:1}});
+  CRAFT_RECIPES.toolsmith.recipes.push({inputs:[{id:'plank_'+t,count:t},{id:'iron_ingot_'+t,count:t}],output:{id:'knife_'+t,count:1}});
+  CRAFT_RECIPES.toolsmith.recipes.push({inputs:[{id:'plank_'+t,count:t*2},{id:'iron_ingot_'+t,count:t}],output:{id:'sickle_'+t,count:1}});
+  CRAFT_RECIPES.toolsmith.recipes.push({inputs:[{id:'plank_'+t,count:t*2},{id:'iron_ingot_'+t,count:t*2}],output:{id:'hammer_'+t,count:1}});
+  CRAFT_RECIPES.weaponsmith.recipes.push({inputs:[{id:'plank_'+t,count:t*3}],output:{id:'sword_'+t,count:1}});
+  CRAFT_RECIPES.armorer.recipes.push({inputs:[{id:'leather_treated_'+t,count:t*2},{id:'cloth_'+t,count:t}],output:{id:'armor_'+t,count:1}});
+}
+CRAFT_RECIPES.jeweler.recipes.push({inputs:[{id:'iron_ingot_1',count:3},{id:'cloth_1',count:2}],output:{id:'amulet_luck',count:1}});
+CRAFT_RECIPES.jeweler.recipes.push({inputs:[{id:'iron_ingot_2',count:5},{id:'plank_2',count:2}],output:{id:'ring_power',count:1}});
+CRAFT_RECIPES.jeweler.recipes.push({inputs:[{id:'leather_treated_3',count:3},{id:'cloth_3',count:3}],output:{id:'bracelet_def',count:1}});
+
+const NODE_TYPES = {
+  tree:{name:'Дерево',icon:'🌳',resource:'wood',tool:'axe',gatherTime:1.5},
+  rock:{name:'Камень',icon:'🪨',resource:'stone',tool:'hammer',gatherTime:1.5},
+  bush:{name:'Волокно',icon:'🌿',resource:'fiber',tool:'sickle',gatherTime:1.0},
+  ore:{name:'Руда',icon:'⛏️',resource:'ore',tool:'pickaxe',gatherTime:2.0}
+};
+function resourceAmount(tier){ if (tier<=2) return 3; if (tier<=4) return 2; return 1; }
+function respawnTime(tier){ return 3000 + (tier-1)*44000 + Math.random()*20000; }
+
+const FOUNTAIN_EFFECTS = [
+  {id:'speed_up',name:'Быстрота',icon:'⚡',desc:'+50% скорость',duration:600000,type:'buff'},
+  {id:'rage',name:'Ярость',icon:'⚔️',desc:'+50% урон',duration:600000,type:'buff'},
+  {id:'tough',name:'Стойкость',icon:'🛡️',desc:'+50% макс.HP',duration:600000,type:'buff'},
+  {id:'greedy',name:'Жадность',icon:'💰',desc:'×2 медь',duration:600000,type:'buff'},
+  {id:'regen',name:'Регенерация',icon:'💚',desc:'+3 HP/сек',duration:600000,type:'buff'},
+  {id:'slow_down',name:'Замедление',icon:'🐌',desc:'-30% скорость',duration:600000,type:'debuff'},
+  {id:'weak',name:'Слабость',icon:'🗡️',desc:'-30% урон',duration:600000,type:'debuff'},
+  {id:'cursed',name:'Проклятие',icon:'💀',desc:'-20% макс.HP',duration:600000,type:'debuff'}
+];
+
+// ========== КАРТА 9x7 ==========
+// W=вода, C=город, 1=middle, 2=danger, 3=death (горы)
+// Паттерн: city-1-2-3-2-1-city
+const MAP_GRID = [
+  ['W','W','W','W','W','W','W','W','W'],
+  ['W','C','1','2','3','2','1','C','W'],
+  ['W','C','1','2','3','2','1','C','W'],
+  ['W','1','1','2','3','2','1','1','W'],
+  ['W','C','1','2','3','2','1','C','W'],
+  ['W','C','1','2','3','2','1','C','W'],
+  ['W','W','W','W','W','W','W','W','W']
+];
+const CITY_NAMES_MAP = {
+  '1,1':'Северный Ветер','1,7':'Восточная Заря',
+  '2,1':'Каменный Брод','2,7':'Серебряный Мыс',
+  '4,1':'Южный Порт','4,7':'Закатный Берег',
+  '5,1':'Тихая Гавань','5,7':'Драконий Утёс'
+};
+const GRID_ROWS = 7, GRID_COLS = 9;
+
+function getCell(r, c) { return (MAP_GRID[r] && MAP_GRID[r][c]) || 'W'; }
+function isWater(r, c) { return getCell(r, c) === 'W'; }
+function isMountain(r, c) { return getCell(r, c) === '3'; }
+function isCity(r, c) { return getCell(r, c) === 'C'; }
+
+const currentLoc = { row:1, col:1, interior:null, get type() {
+  if (this.interior) return 'interior';
+  return { C:'city', '1':'middle', '2':'danger', '3':'death', W:'water' }[getCell(this.row, this.col)] || 'middle';
+}};
+
+const SIZES = {city:{w:8000,h:4400},middle:{w:3200,h:3200},danger:{w:3600,h:3600},death:{w:3600,h:3600},water:{w:2400,h:2400}};
+let LOC_W = 8000, LOC_H = 4400;
+const SPAWN_OFFSET = 400, TRANSITION_COOLDOWN = 3, FOUNTAIN_RADIUS = 150;
+
+const LOC_TYPES = {
+  city:{name:'Город',icon:'🏛',bgColor:0x4a7a4a,mobCount:0,animalCount:0,hudColor:'#8f8',levelMin:0,levelMax:0},
+  middle:{name:'Лёгкая зона',icon:'🌲',bgColor:0x5a7a20,mobCount:14,animalCount:6,hudColor:'#afa',levelMin:1,levelMax:2},
+  danger:{name:'Средняя зона',icon:'⚔',bgColor:0x5a3018,mobCount:20,animalCount:4,hudColor:'#fa8',levelMin:3,levelMax:4},
+  death:{name:'Опасная зона',icon:'💀',bgColor:0x3a0a0a,mobCount:26,animalCount:2,hudColor:'#f33',levelMin:5,levelMax:5},
+  water:{name:'Вода',icon:'🌊',bgColor:0x1a3a6a,mobCount:0,animalCount:0,hudColor:'#6af',levelMin:0,levelMax:0}
+};
+const INTERIORS = {
+  blacksmith:{name:'Кузница',icon:'🔨',w:900,h:700,npc:'blacksmith',npcX:450,npcY:250},
+  market:{name:'Рынок',icon:'🏪',w:1100,h:800,npc:'trader',npcX:550,npcY:300},
+  storage:{name:'Склад',icon:'📦',w:900,h:700,npc:'storekeeper',npcX:450,npcY:250},
+  bank:{name:'Банк',icon:'🏦',w:900,h:700,npc:'banker',npcX:450,npcY:250},
+  townhall:{name:'Мэрия',icon:'🏛',w:1100,h:800,npc:null,npcX:550,npcY:300},
+  school:{name:'Школа',icon:'🏫',w:1000,h:750,npc:null,npcX:500,npcY:280},
+  smelter:{name:'Плавильня',icon:'🔥',w:900,h:700,npc:'smith',npcX:450,npcY:250},
+  stonemason:{name:'Камнерезка',icon:'⛏️',w:900,h:700,npc:'mason',npcX:450,npcY:250},
+  sawmill:{name:'Лесопилка',icon:'🪚',w:900,h:700,npc:'carpenter',npcX:450,npcY:250},
+  tannery:{name:'Кожевня',icon:'🟤',w:900,h:700,npc:'tanner',npcX:450,npcY:250},
+  textile:{name:'Текстильная',icon:'🧵',w:900,h:700,npc:'weaver',npcX:450,npcY:250},
+  toolsmith:{name:'Инструментария',icon:'⚙️',w:1100,h:800,npc:'toolsmith',npcX:550,npcY:300},
+  weaponsmith:{name:'Оружейник',icon:'⚔️',w:1100,h:800,npc:'weaponsmith',npcX:550,npcY:300},
+  armorer:{name:'Броник',icon:'🛡️',w:1100,h:800,npc:'armorer',npcX:550,npcY:300},
+  jeweler:{name:'Бижутерная',icon:'💎',w:1100,h:800,npc:'jeweler',npcX:550,npcY:300},
+  tamer:{name:'Приручатель',icon:'🐾',w:1100,h:800,npc:'tamer',npcX:550,npcY:300}
+};
+
+// ========== ГОРОД ==========
+const CX = 4000, CY = 2200;
+const FX = 2400, FY = 2200;  // фонтан
+const WM = 150, WX = 7850, WT = 60, GATE = 600;
+const SPAWN_X = CX, SPAWN_Y = 4290 - 200;
+const PORT_POS = {x: WM + 450, y: WM + 900};
+
+const CITY = {
+  walls: [
+    {x:WM, y:WM, w:CX-GATE/2-WM, h:WT},
+    {x:CX+GATE/2, y:WM, w:WX-CX-GATE/2, h:WT},
+    {x:WM, y:4350-WT, w:CX-GATE/2-WM, h:WT},
+    {x:CX+GATE/2, y:4350-WT, w:WX-CX-GATE/2, h:WT},
+    {x:WM, y:WM, w:WT, h:CY-GATE/2-WM},
+    {x:WM, y:CY+GATE/2, w:WT, h:4350-CY-GATE/2},
+    {x:WX-WT, y:WM, w:WT, h:CY-GATE/2-WM},
+    {x:WX-WT, y:CY+GATE/2, w:WT, h:4350-CY-GATE/2}
+  ],
+  gates: [
+    {side:'top', x:CX-GATE/2, y:WM-30, w:GATE, h:WT+60, dr:-1, dc:0, label:'↑'},
+    {side:'bottom', x:CX-GATE/2, y:4350-WT-30, w:GATE, h:WT+60, dr:1, dc:0, label:'↓'},
+    {side:'left', x:WM-30, y:CY-GATE/2, w:WT+60, h:GATE, dr:0, dc:-1, label:'←'},
+    {side:'right', x:WX-WT-30, y:CY-GATE/2, w:WT+60, h:GATE, dr:0, dc:1, label:'→'}
+  ],
+  roads: [
+    {x:WM, y:CY-120, w:WX-WM, h:240},
+    {x:CX-120, y:WM, w:240, h:4350-WM},
+    {x:WM, y:1420, w:WX-WM, h:180},
+    {x:WM, y:2900, w:WX-WM, h:180}
+  ],
+  mainBuildings: [
+    {key:'market', x:1500, y:1400, w:550, h:550, color:0x1a6a3a, icon:'🏪', label:'Рынок',
+      cutCorner:'br', entrySide:'br', interior:'market'},
+    {key:'bank', x:2800, y:1400, w:550, h:550, color:0x2a3a5a, icon:'🏦', label:'Банк',
+      cutCorner:'bl', entrySide:'bl', interior:'bank'},
+    {key:'storage', x:1500, y:2500, w:550, h:550, color:0x2a4a8a, icon:'📦', label:'Склад',
+      cutCorner:'tr', entrySide:'tr', interior:'storage'},
+    {key:'school', x:2800, y:2500, w:550, h:550, color:0x8a4a8a, icon:'🏫', label:'Школа',
+      cutCorner:'tl', entrySide:'tl', interior:'school'}
+  ],
+  sideBuildings: [
+    {key:'townhall', x:400, y:400, w:450, h:450, color:0x8a6a1a, icon:'🏛', label:'Мэрия',
+      entryX:625, entryY:850, entrySide:'bottom', interior:'townhall'},
+    {key:'smelter', x:5200, y:400, w:400, h:400, color:0xa03010, icon:'🔥', label:'Плавильня',
+      entryX:5400, entryY:800, entrySide:'bottom', interior:'smelter'},
+    {key:'stonemason', x:5900, y:400, w:400, h:400, color:0x505050, icon:'⛏️', label:'Камнерезка',
+      entryX:6100, entryY:800, entrySide:'bottom', interior:'stonemason'},
+    {key:'sawmill', x:6600, y:400, w:400, h:400, color:0x5a3a1a, icon:'🪚', label:'Лесопилка',
+      entryX:6800, entryY:800, entrySide:'bottom', interior:'sawmill'},
+    {key:'tannery', x:5200, y:1700, w:400, h:400, color:0x6a4a2a, icon:'🟤', label:'Кожевня',
+      entryX:5400, entryY:1700, entrySide:'top', interior:'tannery'},
+    {key:'textile', x:5900, y:1700, w:400, h:400, color:0x5a2a7a, icon:'🧵', label:'Текстильная',
+      entryX:6100, entryY:1700, entrySide:'top', interior:'textile'},
+    {key:'armorer', x:400, y:2500, w:400, h:400, color:0x2a3a6a, icon:'🛡️', label:'Броник',
+      entryX:600, entryY:2500, entrySide:'top', interior:'armorer'},
+    {key:'weaponsmith', x:1000, y:2500, w:400, h:400, color:0x7a2020, icon:'⚔️', label:'Оружейник',
+      entryX:1200, entryY:2500, entrySide:'top', interior:'weaponsmith'},
+    {key:'toolsmith', x:400, y:3300, w:400, h:400, color:0x5a5a7a, icon:'⚙️', label:'Инструментария',
+      entryX:600, entryY:3300, entrySide:'top', interior:'toolsmith'},
+    {key:'jeweler', x:1000, y:3300, w:400, h:400, color:0x8a2a7a, icon:'💎', label:'Бижутерная',
+      entryX:1200, entryY:3300, entrySide:'top', interior:'jeweler'},
+    {key:'tamer', x:6600, y:2500, w:450, h:450, color:0x3a2a1a, icon:'🐾', label:'Приручатель',
+      entryX:6825, entryY:2500, entrySide:'top', interior:'tamer'}
+  ]
+};
+function getMainDoor(b){
+  const doors={
+    br:{x:b.x+b.w-70,y:b.y+b.h-70},
+    bl:{x:b.x+70,y:b.y+b.h-70},
+    tr:{x:b.x+b.w-70,y:b.y+70},
+    tl:{x:b.x+70,y:b.y+70}
+  };
+  return doors[b.cutCorner];
+}
+const NPCS = {
+  blacksmith:{key:'blacksmith',name:'Кузнец',icon:'🔨',color:0xa06020,hint:'[ПКМ] Кузница'},
+  trader:{key:'trader',name:'Торговец',icon:'🏪',color:0x40a060,hint:'[ПКМ] Магазин'},
+  storekeeper:{key:'storekeeper',name:'Кладовщик',icon:'📦',color:0x4060a0,hint:'[ПКМ] Склад'},
+  banker:{key:'banker',name:'Банкир',icon:'💰',color:0xc0a020,hint:'[ПКМ] Банк'},
+  smith:{key:'smith',name:'Плавильщик',icon:'🔥',color:0xa03010,hint:'[ПКМ] Плавильня'},
+  mason:{key:'mason',name:'Камнерез',icon:'⛏️',color:0x606060,hint:'[ПКМ] Камнерезка'},
+  carpenter:{key:'carpenter',name:'Плотник',icon:'🪚',color:0x8a5a2a,hint:'[ПКМ] Лесопилка'},
+  tanner:{key:'tanner',name:'Кожевник',icon:'🟤',color:0x6a4a2a,hint:'[ПКМ] Кожевня'},
+  weaver:{key:'weaver',name:'Ткач',icon:'🧵',color:0x8a4aa0,hint:'[ПКМ] Текстильная'},
+  toolsmith:{key:'toolsmith',name:'Инструментальщик',icon:'⚙️',color:0x6a6a9a,hint:'[ПКМ] Инструменты'},
+  weaponsmith:{key:'weaponsmith',name:'Оружейник',icon:'⚔️',color:0x9a3030,hint:'[ПКМ] Оружие'},
+  armorer:{key:'armorer',name:'Бронник',icon:'🛡️',color:0x3a4a8a,hint:'[ПКМ] Броня'},
+  jeweler:{key:'jeweler',name:'Ювелир',icon:'💎',color:0xaa4aaa,hint:'[ПКМ] Бижутерия'},
+  tamer:{key:'tamer',name:'Приручатель',icon:'🐾',color:0x8a6a3a,hint:'[ПКМ] Питомцы'},
+  portmaster:{key:'portmaster',name:'Портмейстер',icon:'⚓',color:0x3a6a9a,hint:'[ПКМ] Порт'},
+  schoolteacher:{key:'schoolteacher',name:'Учитель',icon:'🏫',color:0xaa6aaa,hint:'[ПКМ] Школа'}
+};
+
+function updateLocSize() {
+  if (currentLoc.interior) { const c = INTERIORS[currentLoc.interior]; LOC_W = c.w; LOC_H = c.h; }
+  else { const s = SIZES[currentLoc.type] || SIZES.middle; LOC_W = s.w; LOC_H = s.h; }
+}
+function getAllBuildings(){ return [...CITY.mainBuildings, ...CITY.sideBuildings]; }
+function getBuildingDoor(b){
+  if (b.cutCorner) { const d = getMainDoor(b); return {x:d.x, y:d.y, side:b.entrySide}; }
+  return {x:b.entryX, y:b.entryY, side:b.entrySide};
+}
+function inSolid(x, y, r) {
+  if (currentLoc.interior) {
+    const cfg = INTERIORS[currentLoc.interior];
+    const doorW = 200, doorX = cfg.w/2 - doorW/2;
+    if (y-r < 40 || x-r < 40 || x+r > cfg.w-40) return true;
+    if (y+r > cfg.h-40) { if (x > doorX && x < doorX+doorW) return false; return true; }
+    return false;
+  }
+  if (currentLoc.type === 'city') {
+    for (const w of CITY.walls) if (x+r>w.x && x-r<w.x+w.w && y+r>w.y && y-r<w.y+w.h) return true;
+    for (const b of getAllBuildings()) if (x+r>b.x && x-r<b.x+b.w && y+r>b.y && y-r<b.y+b.h) return true;
+    if (Math.hypot(x-FX, y-FY) < FOUNTAIN_RADIUS + r) return true;
+  }
+  if (currentLoc.type === 'water') return true;
+  return false;
+}
+function ensureNotInFountain() {
+  if (currentLoc.type === 'city' && !currentLoc.interior) {
+    const fd = Math.hypot(player.x-FX, player.y-FY);
+    if (fd < FOUNTAIN_RADIUS + 20) {
+      if (fd < 1) { player.x = FX; player.y = FY + 300; }
+      else { const a = Math.atan2(player.y-FY, player.x-FX);
+        player.x = FX + Math.cos(a)*(FOUNTAIN_RADIUS+30); player.y = FY + Math.sin(a)*(FOUNTAIN_RADIUS+30); }
+    }
+  }
+}
+const INV_MAX = 32, STORAGE_MAX = 64;
+const PROGRESSION = {
+  combat:{name:'Бой',icon:'⚔️',level:1,xp:0,xpNext:100,bonus:'+2% урона/ур'},
+  gathering:{name:'Собирательство',icon:'⛏️',level:1,xp:0,xpNext:100,bonus:'-3% время сбора/ур'},
+  crafting:{name:'Крафт',icon:'🔨',level:1,xp:0,xpNext:100,bonus:'+3% двойной крафт/ур'},
+  trade:{name:'Торговля',icon:'💰',level:1,xp:0,xpNext:100,bonus:'+2% цена продажи/ур'}
+};
+function addXP(branch, amount) {
+  const p = PROGRESSION[branch]; p.xp += amount;
+  while (p.xp >= p.xpNext) { p.xp -= p.xpNext; p.level++; p.xpNext = Math.round(p.xpNext * 1.5); toast(`🎉 ${p.icon} ${p.name} → ур. ${p.level}!`); }
+}
+function getCombatBonus(){return 1+(PROGRESSION.combat.level-1)*0.02}
+function getGatherTimeBonus(){return Math.max(0.3,1-(PROGRESSION.gathering.level-1)*0.03)}
+function getCraftDoubleChance(){return (PROGRESSION.crafting.level-1)*0.03}
+function getTradeBonus(){return 1+(PROGRESSION.trade.level-1)*0.02}
+const player = {
+  x: SPAWN_X, y: SPAWN_Y, r: 18,
+  speed: 320, hp: 100, baseMaxHp: 100,
+  coins: {copper:0, silver:0, gold:0},
+  bankCoins: {copper:0, silver:0, gold:0},
+  attackCd:0, attackDur:0, attackRange:90, attackArc:Math.PI*0.7,
+  baseAttackDamage:10, facing:Math.PI/2, attackAngle:0, invuln:0, dead:false,
+  equipment: {weapon:null, armor:null, jewelry:null},
+  toolbelt: {axe:null, pickaxe:null, knife:null, sickle:null, hammer:null},
+  inventory: [], interiorReturn:null, entryCooldown:0,
+  effect:null, transitionCooldown:0, pet:null, mounted:false
+};
+Object.defineProperty(player, 'gold', {get(){return this.coins.copper}, set(v){this.coins.copper=v}, configurable:true});
+let storage = [];
+let moveTarget=null, targetMob=null, holdMode=false;
+let gatherTarget=null, gatherProgress=0;
+const mobs=[], loots=[], bags=[], nodes=[];
+function getPetDamage(){return player.pet==='wolf'?5:0}
+function getPetHp(){return player.pet==='boar'?30:0}
+function getPetSpeedMult(){return player.pet==='fox'?1.1:1}
+function getSpeed(){
+  let s = player.speed;
+  if (player.effect){ if (player.effect.id==='speed_up') s*=1.5; if (player.effect.id==='slow_down') s*=0.7; }
+  s *= getPetSpeedMult();
+  if (player.mounted) s *= 1.8;
+  return s;
+}
+function getAttackDamage(){
+  let base = player.baseAttackDamage;
+  const w = player.equipment.weapon;
+  if (w) base += ITEMS[w.id].damage * (w.durability / ITEMS[w.id].maxDurability);
+  if (player.equipment.jewelry && player.equipment.jewelry.id === 'ring_power') base += 5;
+  base += getPetDamage();
+  if (player.effect){ if (player.effect.id==='rage') base*=1.5; if (player.effect.id==='weak') base*=0.7; }
+  return base * getCombatBonus();
+}
+function getMaxHp(){
+  let base = player.baseMaxHp;
+  const a = player.equipment.armor;
+  if (a) base += ITEMS[a.id].hpBonus * (a.durability / ITEMS[a.id].maxDurability);
+  if (player.equipment.jewelry && player.equipment.jewelry.id === 'bracelet_def') base += 20;
+  base += getPetHp();
+  if (player.effect){ if (player.effect.id==='tough') base*=1.5; if (player.effect.id==='cursed') base*=0.8; }
+  return Math.max(10, Math.round(base));
+}
+function getGoldBonus(){ return (player.equipment.jewelry && player.equipment.jewelry.id==='amulet_luck') ? 1.1 : 1; }
+function formatCoins(c){
+  const p = [];
+  if (c.gold>0) p.push(c.gold+'🥇');
+  if (c.silver>0) p.push(c.silver+'🥈');
+  p.push(c.copper+'🥉');
+  return p.join(' · ');
+}
+function canToolGather(tool, nodeTier) {
+  if (!tool) return false;
+  const t = ITEMS[tool.id];
+  if (!t || t.type !== 'tool') return false;
+  return nodeTier <= t.tier + 1;
+}
+const REPAIR_COST = {weapon:3, armor:2};
+function createMob(x, y, zone, level) {
+  const s = {middle:{hp:60,dmg:10},danger:{hp:120,dmg:18},death:{hp:240,dmg:30}}[zone];
+  if (!s) return null;
+  const hp = Math.round(s.hp * (1 + (level-1)*0.5));
+  const dmg = Math.round(s.dmg * (1 + (level-1)*0.4));
+  let copper = 0, silver = 0;
+  if (zone === 'middle') copper = (8 + Math.floor(Math.random()*20)) * level;
+  else if (zone === 'danger') copper = (25 + Math.floor(Math.random()*50)) * level;
+  else if (zone === 'death') silver = (1 + Math.floor(Math.random()*5)) * Math.max(1, level-3);
+  return {x,y,zone,level,spawnX:x,spawnY:y,r:20,hp,maxHp:hp,speed:110,damage:dmg,attackCd:0,attackRange:50,aggroRange:200,copper,silver,hitFlash:0,wanderAngle:Math.random()*Math.PI*2,wanderTimer:0,dead:false,type:'mob',facing:0};
+}
+function createAnimal(x, y, level) {
+  return {x,y,zone:'animal',level:level||1,spawnX:x,spawnY:y,r:22,hp:40*(level||1),maxHp:40*(level||1),speed:130,damage:0,attackCd:0,attackRange:0,aggroRange:0,passive:true,copper:(3+Math.floor(Math.random()*10))*(level||1),silver:0,hitFlash:0,wanderAngle:Math.random()*Math.PI*2,wanderTimer:0,dead:false,type:'animal',facing:0};
+}
+function pickLevel(cfg) { return cfg.levelMin + Math.floor(Math.random() * (cfg.levelMax - cfg.levelMin + 1)); }
+function generateMobs() {
+  mobs.length=0; loots.length=0; bags.length=0;
+  if (currentLoc.interior) return;
+  const cfg = LOC_TYPES[currentLoc.type];
+  if (!cfg) return;
+  for (let i = 0; i < cfg.mobCount; i++) {
+    const lvl = pickLevel(cfg);
+    const x = 200+Math.random()*(LOC_W-400), y = 200+Math.random()*(LOC_H-400);
+    const m = createMob(x, y, currentLoc.type, lvl);
+    if (m) mobs.push(m);
+  }
+  for (let i = 0; i < (cfg.animalCount||0); i++) {
+    const x = 200+Math.random()*(LOC_W-400), y = 200+Math.random()*(LOC_H-400);
+    mobs.push(createAnimal(x, y, pickLevel(cfg)));
+  }
+}
+function generateResourceNodes() {
+  nodes.length = 0;
+  if (currentLoc.interior || currentLoc.type === 'city' || currentLoc.type === 'water') return;
+  const cfg = LOC_TYPES[currentLoc.type];
+  const counts = currentLoc.type === 'middle' ? {tree:18,rock:12,bush:10,ore:4} : currentLoc.type === 'danger' ? {tree:8,rock:12,bush:6,ore:14} : {tree:3,rock:8,bush:4,ore:20};
+  for (const type in counts) for (let i = 0; i < counts[type]; i++) {
+    let x, y, tries = 0;
+    do { x = 250+Math.random()*(LOC_W-500); y = 250+Math.random()*(LOC_H-500); tries++; }
+    while (tries < 20 && Math.hypot(x-player.x, y-player.y) < 150);
+    nodes.push({x, y, type, tier: pickLevel(cfg), alive:true, respawnTimer:0, respawnedMesh:null});
+  }
+}
+const DROP_POOLS = {
+  middle:[['wood',0.30],['stone',0.30],['leather',0.25],['fiber',0.15]],
+  danger:[['ore',0.40],['leather',0.20],['fiber',0.25],['stone',0.15]],
+  death:[['ore',0.50],['fiber',0.20],['leather',0.15],['potion_heal',0.15]]
+};
+function rollDrop(zone) { const p = DROP_POOLS[zone]; if (!p) return 'stone'; const r = Math.random(); let a = 0; for (const [id,w] of p) { a += w; if (r < a) return id; } return p[0][0]; }
+function rollMobDrops(zone, level) {
+  const cnt = {middle:1+Math.floor(Math.random()*2),danger:1+Math.floor(Math.random()*3),death:2+Math.floor(Math.random()*3)}[zone] || 1;
+  const d = [];
+  for (let i = 0; i < cnt; i++) { const id = rollDrop(zone); if (id==='potion_heal') d.push({id:'potion_heal',count:1}); else d.push({id: id+'_'+level, count:1}); }
+  return d;
+}
+
+// ========== THREE.JS ==========
+const canvas = document.getElementById('c');
+const minimap = document.getElementById('minimap');
+const mctx = minimap.getContext('2d');
+let scene, camera, renderer, staticGroup, dynamicGroup;
+let playerGroup=null, fountainGroup=null, companionGroup=null;
+const mobMeshMap=new Map(), lootMeshMap=new Map(), bagMeshMap=new Map();
+const gateMeshMap=new Map(), npcMeshMap=new Map(), nodeMeshMap=new Map();
+const doorMeshMap=new Map();
+const CAM_BASE = new THREE.Vector3(300, 480, 300);
+let camZoom = 1, loadingActive = false;
+
+// === ТЕКСТУРЫ ===
+function makeTex(fn, size, repeat) {
+  const c = document.createElement('canvas'); c.width = c.height = size || 256;
+  fn(c.getContext('2d'), size || 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeat || 1, repeat || 1);
+  return tex;
+}
+let _grassTex=null,_dirtTex=null,_stoneTex=null,_woodTex=null,_waterTex=null;
+function getGrassTex(){ if(_grassTex)return _grassTex; _grassTex = makeTex((cx,s)=>{cx.fillStyle='#3a6a3a';cx.fillRect(0,0,s,s);for(let i=0;i<3000;i++){cx.fillStyle=`rgb(${40+Math.random()*40|0},${80+Math.random()*60|0},${40+Math.random()*30|0})`;cx.fillRect(Math.random()*s,Math.random()*s,2,2);}},256,25); return _grassTex; }
+function getDirtTex(){ if(_dirtTex)return _dirtTex; _dirtTex = makeTex((cx,s)=>{cx.fillStyle='#5a4a30';cx.fillRect(0,0,s,s);for(let i=0;i<2000;i++){cx.fillStyle=`rgb(${70+Math.random()*40|0},${60+Math.random()*40|0},${40+Math.random()*30|0})`;cx.fillRect(Math.random()*s,Math.random()*s,3,3);}},256,10); return _dirtTex; }
+function getStoneTex(){ if(_stoneTex)return _stoneTex; _stoneTex = makeTex((cx,s)=>{cx.fillStyle='#555';cx.fillRect(0,0,s,s);const bh=32,bw=64;for(let y=0;y<s;y+=bh){const off=(y/bh)%2===0?0:bw/2;for(let x=-bw;x<s+bw;x+=bw){const g=90+Math.random()*50|0;cx.fillStyle=`rgb(${g},${g},${g})`;cx.fillRect(x+off+1,y+1,bw-2,bh-2);}}},256,4); return _stoneTex; }
+function getWoodTex(){ if(_woodTex)return _woodTex; _woodTex = makeTex((cx,s)=>{cx.fillStyle='#8a6a3a';cx.fillRect(0,0,s,s);for(let x=0;x<s;x+=16){cx.fillStyle='rgba(60,40,20,0.5)';cx.fillRect(x,0,2,s);for(let i=0;i<15;i++){cx.fillStyle=`rgba(${60+Math.random()*40|0},${40+Math.random()*20|0},${20+Math.random()*10|0},0.4)`;cx.fillRect(x+Math.random()*14,Math.random()*s,1,10+Math.random()*20);}}},256,3); return _woodTex; }
+function getWaterTex(){ if(_waterTex)return _waterTex; _waterTex = makeTex((cx,s)=>{cx.fillStyle='#2a6a9a';cx.fillRect(0,0,s,s);for(let i=0;i<500;i++){cx.fillStyle=`rgba(150,200,255,${0.15+Math.random()*0.3})`;cx.fillRect(Math.random()*s,Math.random()*s,20+Math.random()*30,2+Math.random()*3);}},256,15); return _waterTex; }
+
+function initThree() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x08080c);
+  scene.fog = new THREE.Fog(0x08080c, 1600, 3200);
+  camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 1, 8000);
+  renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+  renderer.setSize(innerWidth, innerHeight);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+  const d1 = new THREE.DirectionalLight(0xffffff, 0.9); d1.position.set(600,1200,600); scene.add(d1);
+  const d2 = new THREE.DirectionalLight(0x88aaff, 0.35); d2.position.set(-600,600,-600); scene.add(d2);
+  staticGroup = new THREE.Group(); dynamicGroup = new THREE.Group();
+  scene.add(staticGroup, dynamicGroup);
+}
+function disposeMesh(o){o.traverse(x=>{if(x.geometry)x.geometry.dispose();if(x.material){const ms=Array.isArray(x.material)?x.material:[x.material];for(const m of ms){if(m.map)m.map.dispose();m.dispose();}}})}
+function clearGroup(g){while(g.children.length>0){const c=g.children[0];g.remove(c);disposeMesh(c)}}
+function addLabel(text,x,y,z,scale=140){
+  const c=document.createElement('canvas');c.width=384;c.height=96;const cx=c.getContext('2d');
+  cx.fillStyle='rgba(0,0,0,0.82)';cx.fillRect(0,0,384,96);cx.strokeStyle='rgba(255,255,255,0.45)';cx.lineWidth=4;cx.strokeRect(3,3,378,90);
+  cx.fillStyle='#fff';cx.font='bold 40px system-ui,sans-serif';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(text,192,52);
+  const tex=new THREE.CanvasTexture(c);const mat=new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false});
+  const sp=new THREE.Sprite(mat);sp.position.set(x,y,z);sp.scale.set(scale,scale*0.25,1);staticGroup.add(sp);
+}
+function addGroundMarker(x,z,color,radius=60,opacity=0.5){
+  const m=new THREE.Mesh(new THREE.CircleGeometry(radius,32),new THREE.MeshBasicMaterial({color,transparent:true,opacity}));
+  m.rotation.x=-Math.PI/2;m.position.set(x,2,z);staticGroup.add(m);
+}
+function createHumanoidMesh(colors){
+  const g = new THREE.Group();
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(30,45,20), new THREE.MeshLambertMaterial({color:colors.body}));
+  torso.position.y = 42; g.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(14,10,8), new THREE.MeshLambertMaterial({color:colors.head}));
+  head.position.y = 78; g.add(head);
+  const armMat = new THREE.MeshLambertMaterial({color:colors.body});
+  for (const dx of [-22, 22]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(8,35,8), armMat);
+    arm.position.set(dx, 40, 0); g.add(arm);
+  }
+  for (const dx of [-22, 22]) {
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(6,6,6), new THREE.MeshLambertMaterial({color:colors.head}));
+    hand.position.set(dx, 20, 0); g.add(hand);
+  }
+  const legMat = new THREE.MeshLambertMaterial({color:colors.body});
+  for (const dx of [-8, 8]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(12,32,12), legMat);
+    leg.position.set(dx, 15, 0); g.add(leg);
+  }
+  for (const dx of [-8, 8]) {
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(14,8,18), new THREE.MeshLambertMaterial({color:colors.foot||0x333333}));
+    foot.position.set(dx, 4, 3); g.add(foot);
+  }
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(4,12,6), new THREE.MeshBasicMaterial({color:0xffaa88}));
+  nose.position.set(0, 78, -14); nose.rotation.x = -Math.PI/2; g.add(nose);
+  return g;
+}
+function createPlayerGroup(){
+  const g = createHumanoidMesh({body:0x3366cc, head:0xffddbb, hand:0xffddbb, foot:0x222222});
+  const sword = new THREE.Group();
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(4,55,6), new THREE.MeshLambertMaterial({color:0xdddddd,emissive:0x222222}));
+  blade.position.y = 28; sword.add(blade);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(3,12,4), new THREE.MeshLambertMaterial({color:0xdddddd,emissive:0x222222}));
+  tip.position.y = 60; sword.add(tip);
+  const hilt = new THREE.Mesh(new THREE.BoxGeometry(14,6,8), new THREE.MeshLambertMaterial({color:0x553311}));
+  hilt.position.y = -3; sword.add(hilt);
+  sword.position.set(26, 40, 5);
+  sword.rotation.z = -Math.PI/5;
+  sword.name = 'sword';
+  g.add(sword);
+  return g;
+}
+function createNPCMesh(npc){
+  return createHumanoidMesh({body:npc.color, head:0xffddbb, hand:0xffddbb, foot:0x222222});
+}
+function createMobGroup(mob){
+  if(mob.passive){
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(35,30,50), new THREE.MeshLambertMaterial({color:0xaa8866}));
+    body.position.y = 32; g.add(body);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(24,24,26), new THREE.MeshLambertMaterial({color:0xccaa88}));
+    head.position.set(0,42,-36); g.add(head);
+    const earMat = new THREE.MeshLambertMaterial({color:0xaa8866});
+    for (const dx of [-8, 8]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(5,14,4), earMat);
+      ear.position.set(dx,56,-36); g.add(ear);
+    }
+    const legMat = new THREE.MeshLambertMaterial({color:0x8a6a4a});
+    for (const dx of [-12, 12]) for (const dz of [-15, 15]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(8,20,8), legMat);
+      leg.position.set(dx, 10, dz); g.add(leg);
+    }
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(6,6,20), legMat);
+    tail.position.set(0, 40, 32); g.add(tail);
+    g.position.set(mob.x,0,mob.y);
+    return g;
+  }
+  const colors = {middle:{body:0xcc3333,head:0x441111},danger:{body:0xbb77dd,head:0x330044},death:{body:0x660000,head:0x220000}};
+  const c = colors[mob.zone] || colors.middle;
+  const g = createHumanoidMesh({body:c.body, head:c.head, hand:c.head, foot:0x111111});
+  const eyeMat = new THREE.MeshBasicMaterial({color:0xff0000});
+  for (const dx of [-5, 5]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(3,6,6), eyeMat);
+    eye.position.set(dx, 80, -13); g.add(eye);
+  }
+  g.position.set(mob.x,0,mob.y);
+  return g;
+}
+function createLootGroup(){
+  const g=new THREE.Group();
+  const m=new THREE.Mesh(new THREE.IcosahedronGeometry(14,0),new THREE.MeshLambertMaterial({color:0xffd700,emissive:0x554400}));m.position.y=25;g.add(m);
+  return g;
+}
+function createBagGroup(){
+  const g=new THREE.Group();
+  const m=new THREE.Mesh(new THREE.BoxGeometry(32,32,32),new THREE.MeshLambertMaterial({color:0x8b6f47}));m.position.y=16;g.add(m);
+  const e=new THREE.Mesh(new THREE.BoxGeometry(36,36,36),new THREE.MeshBasicMaterial({color:0xffd700,wireframe:true}));e.position.y=16;g.add(e);
+  return g;
+}
+function createCompanionGroup(){
+  if(player.pet==='horse'){
+    const g=new THREE.Group();
+    const body=new THREE.Mesh(new THREE.BoxGeometry(35,35,75),new THREE.MeshLambertMaterial({color:0x6a4a2a}));
+    body.position.y=50;g.add(body);
+    const head=new THREE.Mesh(new THREE.BoxGeometry(24,30,35),new THREE.MeshLambertMaterial({color:0x5a3a1a}));
+    head.position.set(0,65,-55);g.add(head);
+    const em=new THREE.MeshLambertMaterial({color:0x5a3a1a});
+    for(const dx of[-12,12])for(const dz of[-25,25]){const leg=new THREE.Mesh(new THREE.BoxGeometry(10,40,10),em);leg.position.set(dx,20,dz);g.add(leg);}
+    return g;
+  }
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.SphereGeometry(14,8,6),new THREE.MeshLambertMaterial({color:0xaa8866}));body.position.y=18;g.add(body);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(10,8,6),new THREE.MeshLambertMaterial({color:0xccaa88}));head.position.set(0,28,-16);g.add(head);
+  return g;
+}
+function createNodeMesh(node){
+  const g=new THREE.Group();
+  const t = node.tier || 1;
+  if(node.type==='tree'){
+    const trunkColor = [0x5a3010,0x6a3a20,0x7a2a20,0x5a1a5a,0x2a1a4a][t-1];
+    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(14,20,110,6),new THREE.MeshLambertMaterial({color:trunkColor}));trunk.position.y=55;g.add(trunk);
+    const leafColors = [0x2a6a1a,0x3a8a2a,0x2a8a5a,0x8a4aaa,0x4a2a8a];
+    const lm=new THREE.MeshLambertMaterial({color:leafColors[t-1]});
+    for(let i=0;i<3;i++){const cone=new THREE.Mesh(new THREE.ConeGeometry(70-i*15,70,6),lm);cone.position.y=100+i*50;g.add(cone);}
+    if (t >= 3) {
+      for(let i=0;i<2;i++){const cone=new THREE.Mesh(new THREE.ConeGeometry(40,40,6),lm);cone.position.set((i?1:-1)*40,140,0);g.add(cone);}
+    }
+  } else if(node.type==='rock'){
+    const colors = [0x7a7a7a,0x6a6a6a,0x8a8a7a,0x6a7a8a,0x8a7a6a];
+    const mat=new THREE.MeshLambertMaterial({color:colors[t-1]});
+    for(let i=0;i<4;i++){const s=20+Math.random()*20;const sp=new THREE.Mesh(new THREE.SphereGeometry(s,5,4),mat);sp.position.set((Math.random()-0.5)*45,s*0.7,(Math.random()-0.5)*45);g.add(sp);}
+  } else if(node.type==='ore'){
+    const baseColors = [0x4a4a4a,0x5a4a4a,0x6a4a4a,0x4a4a6a,0x3a2a3a];
+    const base=new THREE.Mesh(new THREE.DodecahedronGeometry(55,0),new THREE.MeshLambertMaterial({color:baseColors[t-1]}));base.position.y=30;g.add(base);
+    const crColors = [0xff8800,0xffaa00,0xff6600,0xff44aa,0xff4444];
+    const cm=new THREE.MeshLambertMaterial({color:crColors[t-1],emissive:crColors[t-1]});
+    const crCount = 2+t;
+    for(let i=0;i<crCount;i++){const cr=new THREE.Mesh(new THREE.OctahedronGeometry(15,0),cm);cr.position.set((Math.random()-0.5)*45,35+Math.random()*30,(Math.random()-0.5)*45);g.add(cr);}
+  } else if(node.type==='bush'){
+    const colors = [0x3a7a2a,0x4a8a3a,0x3a7a5a,0x6a5a8a,0x8a3a7a];
+    const mat=new THREE.MeshLambertMaterial({color:colors[t-1]});
+    for(let i=0;i<5;i++){const sp=new THREE.Mesh(new THREE.SphereGeometry(25,5,4),mat);sp.position.set((Math.random()-0.5)*40,25,(Math.random()-0.5)*40);g.add(sp);}
+    if (t >= 4) {
+      const flowerMat = new THREE.MeshBasicMaterial({color: t===5?0xffaa00:0xff66aa});
+      for (let i = 0; i < 5; i++) {
+        const f = new THREE.Mesh(new THREE.SphereGeometry(5,4,4), flowerMat);
+        f.position.set((Math.random()-0.5)*50, 40+Math.random()*15, (Math.random()-0.5)*50);
+        g.add(f);
+      }
+    }
+  }
+  g.position.set(node.x,0,node.y);
+  return g;
+}
+function createStumpMesh(node){
+  const g = new THREE.Group();
+  if (node.type === 'tree') {
+    const stump = new THREE.Mesh(new THREE.CylinderGeometry(18,22,20,6), new THREE.MeshLambertMaterial({color:0x5a3010}));
+    stump.position.y = 10; g.add(stump);
+  } else if (node.type === 'rock') {
+    const stump = new THREE.Mesh(new THREE.SphereGeometry(15,5,4), new THREE.MeshLambertMaterial({color:0x555555}));
+    stump.position.y = 8; stump.scale.y = 0.5; g.add(stump);
+  } else if (node.type === 'ore') {
+    const stump = new THREE.Mesh(new THREE.DodecahedronGeometry(30,0), new THREE.MeshLambertMaterial({color:0x3a3a3a}));
+    stump.position.y = 15; stump.scale.y = 0.5; g.add(stump);
+  } else if (node.type === 'bush') {
+    const stump = new THREE.Mesh(new THREE.SphereGeometry(15,5,4), new THREE.MeshLambertMaterial({color:0x3a5a2a}));
+    stump.position.y = 8; stump.scale.y = 0.4; g.add(stump);
+  }
+  g.position.set(node.x, 0, node.y);
+  return g;
+}
+
+function buildGround(){
+  let mat;
+  if (currentLoc.interior) {
+    mat = new THREE.MeshLambertMaterial({map: getWoodTex(), color: 0xaa8855});
+  } else if (currentLoc.type === 'city') {
+    mat = new THREE.MeshLambertMaterial({map: getGrassTex()});
+  } else if (currentLoc.type === 'water') {
+    mat = new THREE.MeshLambertMaterial({map: getWaterTex(), transparent:true, opacity:0.8});
+  } else {
+    const cfg = LOC_TYPES[currentLoc.type];
+    mat = new THREE.MeshLambertMaterial({map: getDirtTex(), color: cfg?.bgColor || 0x3a3a3a});
+  }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(LOC_W, LOC_H), mat);
+  m.rotation.x = -Math.PI/2; m.position.set(LOC_W/2, 0, LOC_H/2);
+  staticGroup.add(m);
+  if (currentLoc.type === 'middle' || currentLoc.type === 'danger' || currentLoc.type === 'death') {
+    const riverMat = new THREE.MeshLambertMaterial({color: 0x2a6a9a, transparent:true, opacity:0.7});
+    const river = new THREE.Mesh(new THREE.PlaneGeometry(LOC_W, 120), riverMat);
+    river.rotation.x = -Math.PI/2;
+    river.position.set(LOC_W/2, 1.5, LOC_H*0.5 + (Math.random()-0.5)*400);
+    staticGroup.add(river);
+  }
+}
+function buildFountain(){
+  const g=new THREE.Group();
+  const base=new THREE.Mesh(new THREE.CylinderGeometry(140,150,30,20),new THREE.MeshLambertMaterial({color:0x8a7a6a}));base.position.y=15;g.add(base);
+  const bowl=new THREE.Mesh(new THREE.CylinderGeometry(115,100,25,20),new THREE.MeshLambertMaterial({color:0x9a8a7a}));bowl.position.y=42;g.add(bowl);
+  const water=new THREE.Mesh(new THREE.CylinderGeometry(105,105,5,20),new THREE.MeshBasicMaterial({color:0x44aaff,transparent:true,opacity:0.75}));water.position.y=57;g.add(water);
+  const jet=new THREE.Mesh(new THREE.CylinderGeometry(8,14,130,10),new THREE.MeshBasicMaterial({color:0x66ccff,transparent:true,opacity:0.55}));jet.position.y=125;g.add(jet);
+  const top=new THREE.Mesh(new THREE.SphereGeometry(20,12,12),new THREE.MeshBasicMaterial({color:0x88ddff,transparent:true,opacity:0.6}));top.position.y=195;g.add(top);
+  g.position.set(FX,0,FY);g.userData.isFountain=true;staticGroup.add(g);fountainGroup=g;
+  addLabel('⛲ Фонтан желаний',FX,240,FY,220);
+  addLabel('[ПКМ] 1🥉',FX,200,FY+60,200);
+}
+function buildMainBuilding(b){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(b.w,200,b.h),new THREE.MeshLambertMaterial({map:getWoodTex(),color:b.color}));
+  m.position.set(b.x+b.w/2,100,b.y+b.h/2);staticGroup.add(m);
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(b.w+30,30,b.h+30),new THREE.MeshLambertMaterial({color:0x222222}));
+  roof.position.set(b.x+b.w/2,215,b.y+b.h/2);staticGroup.add(roof);
+  const door = getMainDoor(b);
+  addGroundMarker(door.x,door.y,0xffaa00,80,0.55);
+  addLabel('🚪 '+b.label,door.x,110,door.y,200);
+  addLabel(b.icon+' '+b.label,b.x+b.w/2,280,b.y+b.h/2,180);
+  // Срез угла
+  const cutGeo = new THREE.BoxGeometry(180,200,20);
+  const cut = new THREE.Mesh(cutGeo, new THREE.MeshLambertMaterial({color: 0x111111}));
+  const angleMap = {br:Math.PI/4, bl:-Math.PI/4, tr:-Math.PI/4, tl:Math.PI/4};
+  cut.rotation.y = angleMap[b.cutCorner];
+  cut.position.set(door.x, 100, door.y);
+  staticGroup.add(cut);
+  // Дверь
+  const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(100,160,8), new THREE.MeshLambertMaterial({color:0x4a2a1a}));
+  doorMesh.position.set(door.x, 80, door.y);
+  doorMesh.userData.doorPos = {x:door.x, z:door.y};
+  doorMesh.userData.doorBaseRot = angleMap[b.cutCorner] + Math.PI/2;
+  doorMesh.rotation.y = doorMesh.userData.doorBaseRot;
+  staticGroup.add(doorMesh);
+  doorMeshMap.set(b, doorMesh);
+  // Дорожка к дороге
+  const pathMat = new THREE.MeshLambertMaterial({map: getStoneTex(), color: 0xbab0a0});
+  const dx = door.x - (b.x+b.w/2), dz = door.y - (b.y+b.h/2);
+  let targetY = door.y;
+  if (door.y < CY-120) targetY = CY-120;
+  else if (door.y > CY+120) targetY = CY+120;
+  let targetX = door.x;
+  if (door.x < CX-120) targetX = CX-120;
+  else if (door.x > CX+120) targetX = CX+120;
+  const pathLen = Math.hypot(targetX-door.x, targetY-door.y);
+  if (pathLen > 30) {
+    const path = new THREE.Mesh(new THREE.PlaneGeometry(80, pathLen), pathMat);
+    path.rotation.x = -Math.PI/2;
+    path.position.set((door.x+targetX)/2, 1.2, (door.y+targetY)/2);
+    path.rotation.z = -Math.atan2(targetX-door.x, targetY-door.y);
+    staticGroup.add(path);
+  }
+}
+function buildSideBuilding(b){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(b.w,200,b.h),new THREE.MeshLambertMaterial({map:getWoodTex(),color:b.color}));
+  m.position.set(b.x+b.w/2,100,b.y+b.h/2);staticGroup.add(m);
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(b.w+30,30,b.h+30),new THREE.MeshLambertMaterial({color:0x222222}));
+  roof.position.set(b.x+b.w/2,215,b.y+b.h/2);staticGroup.add(roof);
+  addGroundMarker(b.entryX,b.entryY,0xffaa00,80,0.55);
+  addLabel('🚪 '+b.label,b.entryX,110,b.entryY,200);
+  addLabel(b.icon+' '+b.label,b.x+b.w/2,280,b.y+b.h/2,180);
+  const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(100,160,8), new THREE.MeshLambertMaterial({color:0x4a2a1a}));
+  let doorZ = b.entrySide === 'bottom' ? b.y + b.h + 2 : b.y - 2;
+  let rot = b.entrySide === 'bottom' ? 0 : Math.PI;
+  doorMesh.position.set(b.entryX, 80, doorZ);
+  doorMesh.rotation.y = rot;
+  doorMesh.userData.doorPos = {x:b.entryX, z:doorZ};
+  doorMesh.userData.doorBaseRot = rot;
+  staticGroup.add(doorMesh);
+  doorMeshMap.set(b, doorMesh);
+  // Дорожка к дороге
+  const pathMat = new THREE.MeshLambertMaterial({map: getStoneTex(), color: 0xbab0a0});
+  let targetY = b.entryY;
+  if (b.entryY < CY-120) targetY = CY-120;
+  else if (b.entryY > CY+120) targetY = CY+120;
+  else if (b.entryY < 1600) targetY = 1420;
+  else if (b.entryY > 2900) targetY = 2900;
+  const len = Math.abs(b.entryY - targetY);
+  if (len > 30) {
+    const path = new THREE.Mesh(new THREE.PlaneGeometry(80, len), pathMat);
+    path.rotation.x = -Math.PI/2;
+    path.position.set(b.entryX, 1.2, (b.entryY+targetY)/2);
+    staticGroup.add(path);
+  }
+}
+function buildCity(){
+  for(const r of CITY.roads){
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(r.w,r.h),new THREE.MeshLambertMaterial({map:getStoneTex(),color:0x9a9080}));
+    m.rotation.x=-Math.PI/2;m.position.set(r.x+r.w/2,1,r.y+r.h/2);staticGroup.add(m);
+  }
+  for (const b of CITY.mainBuildings) buildMainBuilding(b);
+  for (const b of CITY.sideBuildings) buildSideBuilding(b);
+  const wm=new THREE.MeshLambertMaterial({map:getStoneTex(),color:0x9a8a7a});
+  const wtm=new THREE.MeshLambertMaterial({map:getStoneTex(),color:0xaa9a8a});
+  for(const w of CITY.walls){
+    const m=new THREE.Mesh(new THREE.BoxGeometry(w.w,120,w.h),wm);
+    m.position.set(w.x+w.w/2,60,w.y+w.h/2);staticGroup.add(m);
+    const top=new THREE.Mesh(new THREE.BoxGeometry(w.w+15,15,w.h+15),wtm);
+    top.position.set(w.x+w.w/2,127,w.y+w.h/2);staticGroup.add(top);
+  }
+  gateMeshMap.clear();
+  for(const g of CITY.gates){
+    const grp = new THREE.Group();
+    const isHorizontal = g.w > g.h;
+    const halfW = isHorizontal ? g.w/2 : g.w;
+    const halfH = isHorizontal ? g.h : g.h/2;
+    for (let side = 0; side < 2; side++) {
+      const doorGrp = new THREE.Group();
+      const doorMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(isHorizontal ? halfW : g.w, 130, isHorizontal ? g.h : halfH),
+        new THREE.MeshLambertMaterial({map:getWoodTex(),color:0x8a6a3a})
+      );
+      if (isHorizontal) doorMesh.position.x = side === 0 ? halfW/2 : -halfW/2;
+      else doorMesh.position.z = side === 0 ? halfH/2 : -halfH/2;
+      doorMesh.position.y = 65;
+      doorGrp.add(doorMesh);
+      if (isHorizontal) doorGrp.position.set(side === 0 ? g.x : g.x+g.w, 0, g.y+g.h/2);
+      else doorGrp.position.set(g.x+g.w/2, 0, side === 0 ? g.y : g.y+g.h);
+      doorGrp.userData.side = side;
+      doorGrp.userData.isHorizontal = isHorizontal;
+      grp.add(doorGrp);
+    }
+    grp.userData.gateCenter = {x:g.x+g.w/2, y:g.y+g.h/2};
+    staticGroup.add(grp);
+    gateMeshMap.set(g, grp);
+    const nr=currentLoc.row+g.dr,nc=currentLoc.col+g.dc;
+    if(nr>=0&&nr<GRID_ROWS&&nc>=0&&nc<GRID_COLS){
+      const nCfg = LOC_TYPES[{C:'city','1':'middle','2':'danger','3':'death',W:'water'}[getCell(nr,nc)] || 'middle'];
+      addLabel(g.label+' '+nCfg.icon, g.x+g.w/2, 200, g.y+g.h/2, 260);
+    }
+  }
+  buildFountain();
+  addGroundMarker(PORT_POS.x, PORT_POS.y, 0x44aaff, 120, 0.5);
+  addLabel('⚓ Порт', PORT_POS.x, 130, PORT_POS.y, 240);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(6,6,250,8), new THREE.MeshLambertMaterial({color:0x6a4a2a}));
+  mast.position.set(PORT_POS.x, 125, PORT_POS.y);
+  staticGroup.add(mast);
+  const sail = new THREE.Mesh(new THREE.PlaneGeometry(100,150), new THREE.MeshLambertMaterial({color:0xeeeeee,side:THREE.DoubleSide}));
+  sail.position.set(PORT_POS.x, 150, PORT_POS.y);
+  staticGroup.add(sail);
+}
+function buildInterior(){
+  const cfg=INTERIORS[currentLoc.interior];
+  const wm=new THREE.MeshLambertMaterial({map:getStoneTex(),color:0x8a7a6a});
+  const wall=(x,z,w,h)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,200,h),wm);m.position.set(x,100,z);staticGroup.add(m);};
+  wall(cfg.w/2,20,cfg.w+80,40);wall(20,cfg.h/2,40,cfg.h);wall(cfg.w-20,cfg.h/2,40,cfg.h);
+  const doorW=200,doorX=cfg.w/2-doorW/2;
+  wall(doorX/2,cfg.h-20,doorX,40);
+  wall(doorX+doorW+(cfg.w-doorX-doorW)/2,cfg.h-20,cfg.w-doorX-doorW,40);
+  addGroundMarker(cfg.w/2,cfg.h-80,0x44ff44,80,0.55);
+  addLabel('🚪 Выход',cfg.w/2,130,cfg.h-80,200);
+  addLabel(cfg.icon+' '+cfg.name,cfg.w/2,260,100,280);
+  if(cfg.npc){
+    const npc=NPCS[cfg.npc];
+    const grp=createNPCMesh(npc);
+    grp.position.set(cfg.npcX,0,cfg.npcY);grp.userData.npcKey=cfg.npc;
+    staticGroup.add(grp);npcMeshMap.set(cfg.npc,grp);
+    addGroundMarker(cfg.npcX,cfg.npcY,0xffdd00,60,0.4);
+    addLabel(npc.icon+' '+npc.name,cfg.npcX,150,cfg.npcY,200);
+    addLabel(npc.hint,cfg.npcX,110,cfg.npcY+60,180);
+  }
+}
+function buildTransitionZones(){
+  for(const z of getTransitionZones()){
+    const nType=getCell(z.nr, z.nc);
+    const color=nType==='C'?0x44ff44:nType==='3'?0xff3333:nType==='2'?0xff6644:nType==='W'?0x4488ff:0xffcc44;
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(z.w,z.h),new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.35}));
+    m.rotation.x=-Math.PI/2;m.position.set(z.x+z.w/2,2,z.y+z.h/2);staticGroup.add(m);
+    const nCfg=LOC_TYPES[{C:'city','1':'middle','2':'danger','3':'death',W:'water'}[nType]||'middle'];
+    addLabel(z.label+' '+nCfg.icon+' '+nCfg.name,z.x+z.w/2,120,z.y+z.h/2,240);
+  }
+}
+function buildResourceNodes(){
+  for(const node of nodes){if(!node.alive)continue;const mesh=createNodeMesh(node);staticGroup.add(mesh);nodeMeshMap.set(node,mesh);}
+}
+function buildStatic(){
+  clearGroup(staticGroup);
+  gateMeshMap.clear();npcMeshMap.clear();nodeMeshMap.clear();doorMeshMap.clear();fountainGroup=null;
+  buildGround();
+  if(currentLoc.interior){buildInterior();}
+  else if(currentLoc.type==='city'){buildCity();}
+  else if(currentLoc.type==='water'){
+    const cfg=LOC_TYPES[currentLoc.type];
+    addLabel(cfg.icon+' '+cfg.name.toUpperCase(),LOC_W/2,200,LOC_H/2,500);
+  }
+  else{
+    generateResourceNodes();buildTransitionZones();buildResourceNodes();
+    const cfg=LOC_TYPES[currentLoc.type];
+    addLabel(cfg.icon+' '+cfg.name.toUpperCase()+' ['+cfg.levelMin+'-'+cfg.levelMax+']',LOC_W/2,200,LOC_H/2,500);
+  }
+}
+function toggleMount(){
+  if(player.pet!=='horse'){toast('🐴 Нужна лошадь');return;}
+  player.mounted=!player.mounted;
+  toast(player.mounted?'🐴 Верхом! (R)':'🚶 Пешком');
+  save();
+}
+function initDynamic(){
+  clearGroup(dynamicGroup);
+  mobMeshMap.clear();lootMeshMap.clear();bagMeshMap.clear();companionGroup=null;
+  if(!playerGroup)playerGroup=createPlayerGroup();
+  dynamicGroup.add(playerGroup);
+}
+function rebuildAll(){buildStatic();initDynamic();}
+function syncDynamic(){
+  playerGroup.position.set(player.x,0,player.y);
+  playerGroup.rotation.y=-player.facing-Math.PI/2;
+  const sword = playerGroup.getObjectByName('sword');
+  if (sword) {
+    sword.visible = !!player.equipment.weapon || (gatherTarget && gatherProgress > 0);
+    let targetRot = -Math.PI / 5;
+    if (player.attackDur > 0) {
+      const prog = 1 - player.attackDur / 0.18;
+      targetRot = -Math.PI / 5 + prog * Math.PI * 1.3;
+    } else if (gatherTarget && gatherProgress > 0) {
+      const animPhase = (performance.now() / 250) % 1;
+      targetRot = -Math.PI / 5 + Math.sin(animPhase * Math.PI * 2) * 1.0;
+    }
+    sword.rotation.z = targetRot;
+    if (moveTarget || targetMob) {
+      sword.position.y = 40 + Math.sin(performance.now() / 150) * 3;
+    } else {
+      sword.position.y = 40;
+    }
+  }
+  if(player.pet){
+    if(!companionGroup){companionGroup=createCompanionGroup();dynamicGroup.add(companionGroup);}
+    if(player.pet==='horse'&&player.mounted){
+      companionGroup.position.x=player.x;companionGroup.position.z=player.y;
+      companionGroup.rotation.y=-player.facing-Math.PI/2;
+      playerGroup.position.y=50;
+    }else{
+      const off=player.pet==='horse'?70:50;
+      const tx=player.x+Math.cos(player.facing+Math.PI)*off;
+      const tz=player.y+Math.sin(player.facing+Math.PI)*off;
+      companionGroup.position.x+=(tx-companionGroup.position.x)*0.08;
+      companionGroup.position.z+=(tz-companionGroup.position.z)*0.08;
+      companionGroup.rotation.y=-player.facing-Math.PI/2;
+      playerGroup.position.y=0;
+    }
+  }else if(companionGroup){
+    dynamicGroup.remove(companionGroup);disposeMesh(companionGroup);companionGroup=null;playerGroup.position.y=0;
+  }
+  const cMobs=new Set(mobs.filter(m=>!m.dead));
+  for(const[m,mesh]of mobMeshMap)if(!cMobs.has(m)){dynamicGroup.remove(mesh);disposeMesh(mesh);mobMeshMap.delete(m);}
+  for(const mob of cMobs){
+    if(!mobMeshMap.has(mob)){const mesh=createMobGroup(mob);dynamicGroup.add(mesh);mobMeshMap.set(mob,mesh);}
+    const mesh=mobMeshMap.get(mob);mesh.position.x=mob.x;mesh.position.z=mob.y;
+    mesh.rotation.y = mob.facing || 0;
+  }
+  const cLoot=new Set(loots);
+  for(const[l,mesh]of lootMeshMap)if(!cLoot.has(l)){dynamicGroup.remove(mesh);disposeMesh(mesh);lootMeshMap.delete(l);}
+  for(const l of loots){
+    if(!lootMeshMap.has(l)){const mesh=createLootGroup();mesh.position.set(l.x,0,l.y);dynamicGroup.add(mesh);lootMeshMap.set(l,mesh);}
+    const mesh=lootMeshMap.get(l);mesh.rotation.y+=0.03;mesh.position.y=5+Math.sin(performance.now()/300)*5;
+  }
+  const cBags=new Set(bags);
+  for(const[b,mesh]of bagMeshMap)if(!cBags.has(b)){dynamicGroup.remove(mesh);disposeMesh(mesh);bagMeshMap.delete(b);}
+  for(const b of bags){
+    if(!bagMeshMap.has(b)){const mesh=createBagGroup();mesh.position.set(b.x,0,b.y);dynamicGroup.add(mesh);bagMeshMap.set(b,mesh);}
+  }
+  for(const[g,grp]of gateMeshMap){
+    const c=grp.userData.gateCenter;
+    const d=Math.hypot(player.x-c.x,player.y-c.y);
+    const isOpen = d < 400;
+    const targetAngle = isOpen ? Math.PI/2 : 0;
+    grp.children.forEach(doorGrp => {
+      const side = doorGrp.userData.side;
+      const isH = doorGrp.userData.isHorizontal;
+      let currAngle = doorGrp.rotation.y || 0;
+      let target = side === 0 ? (isH ? -targetAngle : targetAngle) : (isH ? targetAngle : -targetAngle);
+      doorGrp.rotation.y += (target - currAngle) * 0.1;
+    });
+  }
+  for(const[b,doorMesh]of doorMeshMap){
+    const dp = doorMesh.userData.doorPos;
+    const d=Math.hypot(player.x-dp.x,player.y-dp.z);
+    const isOpen = d < 150;
+    const baseRot = doorMesh.userData.doorBaseRot;
+    const targetRot = isOpen ? baseRot - Math.PI/2 : baseRot;
+    doorMesh.rotation.y += (targetRot - doorMesh.rotation.y) * 0.15;
+  }
+}
+function updateCamera(dt){
+  const target=new THREE.Vector3(player.x,0,player.y);
+  const desired=target.clone().add(CAM_BASE.clone().multiplyScalar(camZoom));
+  camera.position.lerp(desired,Math.min(1,dt*6));
+  camera.lookAt(target);
+}
+function initCameraNow(){
+  camera.position.set(player.x+CAM_BASE.x,CAM_BASE.y,player.y+CAM_BASE.z);
+  camera.lookAt(player.x,0,player.y);
+}
+function raycastAt(cx,cy){
+  const rect=canvas.getBoundingClientRect();
+  const mx=((cx-rect.left)/rect.width)*2-1;
+  const my=-((cy-rect.top)/rect.height)*2+1;
+  const rc=new THREE.Raycaster();
+  rc.setFromCamera(new THREE.Vector2(mx,my),camera);
+  const aMobs=mobs.filter(m=>!m.dead&&mobMeshMap.has(m));
+  if(aMobs.length>0){
+    const meshes=aMobs.map(m=>mobMeshMap.get(m));
+    const hits=rc.intersectObjects(meshes,true);
+    if(hits.length>0){
+      let obj=hits[0].object;
+      while(obj.parent&&!meshes.includes(obj))obj=obj.parent;
+      const mob=aMobs.find(m=>mobMeshMap.get(m)===obj);
+      if(mob)return{type:'mob',mob};
+    }
+  }
+  const aNodes=nodes.filter(n=>n.alive&&nodeMeshMap.has(n));
+  if(aNodes.length>0){
+    const meshes=aNodes.map(n=>nodeMeshMap.get(n));
+    const hits=rc.intersectObjects(meshes,true);
+    if(hits.length>0){
+      let obj=hits[0].object;
+      while(obj.parent&&!meshes.includes(obj))obj=obj.parent;
+      const node=aNodes.find(n=>nodeMeshMap.get(n)===obj);
+      if(node)return{type:'node',node};
+    }
+  }
+  if(fountainGroup){
+    const hits=rc.intersectObject(fountainGroup,true);
+    if(hits.length>0)return{type:'fountain'};
+  }
+  if(npcMeshMap.size>0){
+    const meshes=[...npcMeshMap.values()];
+    const hits=rc.intersectObjects(meshes,true);
+    if(hits.length>0){
+      let obj=hits[0].object;
+      while(obj.parent&&!meshes.includes(obj))obj=obj.parent;
+      for(const[k,mesh]of npcMeshMap)if(mesh===obj)return{type:'npc',npcKey:k};
+    }
+  }
+  const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+  const pt=new THREE.Vector3();
+  if(rc.ray.intersectPlane(plane,pt))return{type:'ground',x:pt.x,y:pt.z};
+  return null;
+}
+function getTransitionZones(){
+  if(currentLoc.interior)return[];
+  if(currentLoc.type==='city'){
+    return CITY.gates.map(g=>({x:g.x,y:g.y,w:g.w,h:g.h,nr:currentLoc.row+g.dr,nc:currentLoc.col+g.dc,label:g.label}))
+      .filter(z=>z.nr>=0&&z.nr<GRID_ROWS&&z.nc>=0&&z.nc<GRID_COLS);
+  }
+  return [
+    {x:LOC_W/2-300,y:0,w:600,h:150,nr:currentLoc.row-1,nc:currentLoc.col,label:'↑'},
+    {x:LOC_W/2-300,y:LOC_H-150,w:600,h:150,nr:currentLoc.row+1,nc:currentLoc.col,label:'↓'},
+    {x:0,y:LOC_H/2-300,w:150,h:600,nr:currentLoc.row,nc:currentLoc.col-1,label:'←'},
+    {x:LOC_W-150,y:LOC_H/2-300,w:150,h:600,nr:currentLoc.row,nc:currentLoc.col+1,label:'→'}
+  ].filter(z=>z.nr>=0&&z.nr<GRID_ROWS&&z.nc>=0&&z.nc<GRID_COLS&&!isWater(z.nr,z.nc)&&!isMountain(z.nr,z.nc));
+}
+function doTransitionWithLoading(nr,nc){
+  if(loadingActive)return;
+  if (isWater(nr,nc)) {
+    toast('🚫 Вода — нужен порт');
+    return;
+  }
+  if (isMountain(nr,nc)) {
+    toast('🚫 Горы непроходимы');
+    return;
+  }
+  const nextCfg = LOC_TYPES[{C:'city','1':'middle','2':'danger','3':'death'}[getCell(nr,nc)] || 'middle'];
+  const dr=nr-currentLoc.row,dc=nc-currentLoc.col;
+  currentLoc.row=nr;currentLoc.col=nc;currentLoc.interior=null;updateLocSize();
+  if(dr===-1){player.x=LOC_W/2;player.y=LOC_H-SPAWN_OFFSET;}
+  else if(dr===1){player.x=LOC_W/2;player.y=SPAWN_OFFSET;}
+  else if(dc===-1){player.x=LOC_W-SPAWN_OFFSET;player.y=LOC_H/2;}
+  else if(dc===1){player.x=SPAWN_OFFSET;player.y=LOC_H/2;}
+  else{player.x=LOC_W/2;player.y=LOC_H/2;}
+  if(nextCfg && nextCfg.name==='Город'){player.x=SPAWN_X;player.y=SPAWN_Y;}
+  targetMob=null;moveTarget=null;gatherTarget=null;gatherProgress=0;hideChannelBar();
+  player.entryCooldown=1.5;player.transitionCooldown=TRANSITION_COOLDOWN;
+  generateMobs();rebuildAll();updateWorldMapUI();save();initCameraNow();
+  loadingActive=true;
+  document.getElementById('loading-screen').classList.add('active');
+  document.getElementById('loading-text').textContent='Загрузка: '+(nextCfg?nextCfg.icon+' '+nextCfg.name:'...');
+  setTimeout(()=>{document.getElementById('loading-screen').classList.remove('active');loadingActive=false;},600);
+}
+function enterInterior(key,door){
+  player.interiorReturn={x:door.x,y:door.y,side:door.side};
+  currentLoc.interior=key;updateLocSize();
+  const cfg=INTERIORS[key];
+  player.x=cfg.w/2;player.y=cfg.h-120;
+  targetMob=null;moveTarget=null;gatherTarget=null;
+  player.entryCooldown=1.0;
+  generateMobs();rebuildAll();save();initCameraNow();
+}
+function exitInterior(){
+  const rp=player.interiorReturn||{x:SPAWN_X,y:SPAWN_Y,side:'bottom'};
+  currentLoc.interior=null;updateLocSize();
+  player.x=rp.x;
+  player.y=rp.side==='bottom'?rp.y+150:rp.y-150;
+  for(const b of getAllBuildings()){
+    if(player.x>b.x-40&&player.x<b.x+b.w+40&&player.y>b.y-40&&player.y<b.y+b.h+40){
+      player.y=b.y-150;break;
+    }
+  }
+  player.entryCooldown=1.5;
+  targetMob=null;moveTarget=null;gatherTarget=null;
+  generateMobs();rebuildAll();save();initCameraNow();
+}
+function openPort(){
+  const list = document.getElementById('port-list');
+  list.innerHTML = '';
+  for (let r = 0; r < GRID_ROWS; r++) for (let c = 0; c < GRID_COLS; c++) {
+    if (!isCity(r,c)) continue;
+    if (r === currentLoc.row && c === currentLoc.col) continue;
+    const name = CITY_NAMES_MAP[r+','+c] || 'Город';
+    const row = document.createElement('div'); row.className = 'port-row';
+    row.innerHTML = `<div style="font-size:24px">⚓</div><div style="flex:1"><div style="font-weight:bold">${name}</div><div style="color:#888;font-size:11px">(${r},${c})</div></div><button class="shop-btn">Плыть</button>`;
+    row.querySelector('button').addEventListener('click', () => {
+      closePort();
+      doTransitionWithLoading(r, c);
+    });
+    list.appendChild(row);
+  }
+  if (list.children.length === 0) list.innerHTML = '<div style="color:#888;text-align:center">Нет других городов</div>';
+  document.getElementById('port-overlay').classList.add('open');
+}
+function closePort(){ document.getElementById('port-overlay').classList.remove('open'); }
+document.getElementById('port-close').addEventListener('click', closePort);
+document.getElementById('port-overlay').addEventListener('click', e=>{if(e.target.id==='port-overlay')closePort();});
+function throwCoin(){
+  const d=Math.hypot(player.x-FX,player.y-FY);
+  if(d>FOUNTAIN_RADIUS+200){toast('Подойди ближе');return;}
+  if(player.coins.copper<1){toast('Нужна 1🥉');return;}
+  player.coins.copper-=1;
+  const eff=FOUNTAIN_EFFECTS[Math.floor(Math.random()*FOUNTAIN_EFFECTS.length)];
+  player.effect={id:eff.id,name:eff.name,icon:eff.icon,desc:eff.desc,type:eff.type,endsAt:Date.now()+eff.duration};
+  toast(eff.type==='buff'?`✨ ${eff.icon} ${eff.name}!`:`💀 ${eff.icon} ${eff.name}...`);
+  save();
+}
+function updateChannelBar(label,progress){
+  document.getElementById('channel-bar').style.display='block';
+  document.getElementById('channel-label').textContent=label;
+  document.getElementById('channel-fill').style.width=Math.min(100,progress*100)+'%';
+}
+function hideChannelBar(){document.getElementById('channel-bar').style.display='none';}
+const keys={};
+addEventListener('keydown',e=>{
+  if(!gameStarted)return;
+  const k=e.key.toLowerCase();keys[k]=true;
+  if(loadingActive)return;
+  if(k==='i'||k==='tab'){e.preventDefault();toggleInv();}
+  else if(k==='q')usePotion();
+  else if(k==='e')tryInteract();
+  else if(k==='m')toggleWorldMap();
+  else if(k==='k')toggleTree();
+  else if(k==='r')toggleMount();
+  else if(k==='escape'){
+    if(anyOverlayOpen()){closeInv();closeWorldMap();closeShop();closeStorage();closeBlacksmith();closeBank();closeCraft();closeTree();closeTamer();closePort();document.getElementById('school-overlay').classList.remove('open');}
+  }
+});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('mousedown',e=>{
+  if(!gameStarted||anyOverlayOpen()||loadingActive)return;
+  if(e.button!==0&&e.button!==2)return;
+  const rc=raycastAt(e.clientX,e.clientY);
+  if(rc&&rc.type==='fountain'){throwCoin();return;}
+  if(rc&&rc.type==='npc'){openNpcInterface(rc.npcKey);return;}
+  if(e.button===2&&currentLoc.interior){
+    const cfg=INTERIORS[currentLoc.interior];
+    if(cfg.npc){const d=Math.hypot(player.x-cfg.npcX,player.y-cfg.npcY);if(d<250){openNpcInterface(cfg.npc);return;}}
+  }
+  if(rc&&rc.type==='mob'&&e.button===0){targetMob=rc.mob;moveTarget=null;gatherTarget=null;gatherProgress=0;hideChannelBar();holdMode=true;return;}
+  if(rc&&rc.type==='node'&&e.button===0){
+    if(player.mounted){toast('🐴 Слезь с лошади (R)');return;}
+    const cfg=NODE_TYPES[rc.node.type];
+    const tool=player.toolbelt[cfg.tool];
+    if(!tool){toast('Нужен инструмент: '+TOOL_NAMES[cfg.tool]);return;}
+    if(!canToolGather(tool,rc.node.tier)){toast(`Нужен ${TOOL_NAMES[cfg.tool]} выше (нод ${rc.node.tier} ур.)`);return;}
+    gatherTarget=rc.node;targetMob=null;gatherProgress=0;moveTarget={x:rc.node.x,y:rc.node.y};return;
+  }
+  if(rc&&rc.type==='ground'){targetMob=null;gatherTarget=null;gatherProgress=0;hideChannelBar();moveTarget={x:rc.x,y:rc.y};if(e.button===0)holdMode=true;}
+});
+addEventListener('mouseup',e=>{if(e.button===0)holdMode=false;});
+canvas.addEventListener('mousemove',e=>{
+  if(!gameStarted||loadingActive)return;
+  if(holdMode&&!anyOverlayOpen()&&!targetMob){
+    const rc=raycastAt(e.clientX,e.clientY);
+    if(rc&&rc.type==='ground')moveTarget={x:rc.x,y:rc.y};
+  }
+});
+canvas.addEventListener('wheel',e=>{
+  if(!gameStarted)return;
+  e.preventDefault();
+  camZoom*=(e.deltaY<0?0.9:1.1);
+  camZoom=Math.max(0.5,Math.min(2.0,camZoom));
+  document.getElementById('zoomlabel').textContent='Zoom: '+(1/camZoom).toFixed(1)+'×';
+},{passive:false});
+addEventListener('resize',()=>{
+  if(!renderer)return;
+  renderer.setSize(innerWidth,innerHeight);
+  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+});
+function anyOverlayOpen(){
+  const ids=['inv-overlay','worldmap-overlay','shop-overlay','storage-overlay','blacksmith-overlay','bank-overlay','craft-overlay','tree-overlay','tamer-overlay','port-overlay','school-overlay'];
+  for(const id of ids){const el=document.getElementById(id);if(el&&el.classList.contains('open'))return true;}
+  return false;
+}
+function toast(msg){
+  const el=document.getElementById('toast');el.textContent=msg;el.style.opacity=1;
+  clearTimeout(el._t);el._t=setTimeout(()=>el.style.opacity=0,2500);
+}
+function openNpcInterface(key){
+  if(key==='blacksmith')openBlacksmith();
+  else if(key==='trader')openShop();
+  else if(key==='storekeeper')openStorage();
+  else if(key==='banker')openBank();
+  else if(key==='smith')openCraft('smelter');
+  else if(key==='mason')openCraft('stonemason');
+  else if(key==='carpenter')openCraft('sawmill');
+  else if(key==='tanner')openCraft('tannery');
+  else if(key==='weaver')openCraft('textile');
+  else if(key==='toolsmith')openCraft('toolsmith');
+  else if(key==='weaponsmith')openCraft('weaponsmith');
+  else if(key==='armorer')openCraft('armorer');
+  else if(key==='jeweler')openCraft('jeweler');
+  else if(key==='tamer')openTamer();
+  else if(key==='portmaster')openPort();
+  else if(key==='schoolteacher')openSchool();
+}
+function openSchool(){
+  document.getElementById('school-overlay').classList.add('open');
+}
+document.getElementById('school-close').addEventListener('click', ()=>document.getElementById('school-overlay').classList.remove('open'));
+document.getElementById('school-overlay').addEventListener('click', e=>{if(e.target.id==='school-overlay')document.getElementById('school-overlay').classList.remove('open');});
+function toggleTree(){const el=document.getElementById('tree-overlay');if(el.classList.contains('open'))closeTree();else openTree();}
+function openTree(){const el=document.getElementById('tree-overlay');el.classList.add('open');refreshTree();}
+function closeTree(){const el=document.getElementById('tree-overlay');if(el)el.classList.remove('open');}
+document.getElementById('tree-close').addEventListener('click',closeTree);
+document.getElementById('tree-overlay').addEventListener('click',e=>{if(e.target.id==='tree-overlay')closeTree();});
+document.getElementById('btn-tree').addEventListener('click',e=>{e.stopPropagation();toggleTree();});
+document.getElementById('btn-map').addEventListener('click',e=>{e.stopPropagation();toggleWorldMap();});
+document.getElementById('btn-inv').addEventListener('click',e=>{e.stopPropagation();toggleInv();});
+function refreshTree(){
+  const body=document.getElementById('tree-body');if(!body)return;body.innerHTML='';
+  for(const key in PROGRESSION){
+    const p=PROGRESSION[key];const pct=Math.min(100,(p.xp/p.xpNext)*100);
+    const div=document.createElement('div');div.className='tree-branch';
+    div.innerHTML=`<div class="tree-branch-header"><div class="tree-branch-icon">${p.icon}</div><div class="tree-branch-info"><div class="tree-branch-name">${p.name}</div><div class="tree-branch-bonus">${p.bonus}</div></div><div class="tree-branch-level">ур. ${p.level}</div></div><div class="tree-xp-bar"><div class="tree-xp-fill" style="width:${pct}%"></div></div><div class="tree-xp-text">${p.xp} / ${p.xpNext} XP</div>`;
+    body.appendChild(div);
+  }
+}
+function openTamer(){const el=document.getElementById('tamer-overlay');if(el){el.classList.add('open');refreshTamer();}}
+function closeTamer(){const el=document.getElementById('tamer-overlay');if(el)el.classList.remove('open');}
+document.getElementById('tamer-close').addEventListener('click',closeTamer);
+document.getElementById('tamer-overlay').addEventListener('click',e=>{if(e.target.id==='tamer-overlay')closeTamer();});
+function refreshTamer(){
+  const body=document.getElementById('tamer-body');if(!body)return;body.innerHTML='';
+  if(player.pet){
+    const p=PETS[player.pet];
+    const div=document.createElement('div');
+    div.style.cssText='padding:14px;background:#1a3a1a;border:2px solid #4a8a4a;border-radius:8px;margin-bottom:16px';
+    let extra='';
+    if(p.id==='horse')extra=`<button class="shop-btn" id="tamer-mount-btn" style="width:100%;margin-top:10px">${player.mounted?'🚶 Слезть':'🐴 Сесть'}</button>`;
+    div.innerHTML=`<div style="font-weight:bold;font-size:16px;margin-bottom:4px">Текущий: ${p.icon} ${p.name}</div><div style="color:#8f8;font-size:13px">${p.desc}</div>${extra}`;
+    if(p.id==='horse'){const mb=div.querySelector('#tamer-mount-btn');if(mb)mb.addEventListener('click',()=>{toggleMount();refreshTamer();});}
+    const btn=document.createElement('button');btn.className='buy-btn';btn.style.cssText='width:100%;margin-top:10px';
+    btn.innerHTML='<span>Отпустить</span><span></span>';
+    btn.addEventListener('click',()=>{player.pet=null;player.mounted=false;toast('Питомец отпущен');save();refreshTamer();});
+    div.appendChild(btn);body.appendChild(div);
+  }
+  const title=document.createElement('div');title.className='section-title';title.textContent='Доступные питомцы';body.appendChild(title);
+  for(const id in PETS){
+    if(player.pet===id)continue;
+    const p=PETS[id];const row=document.createElement('div');row.className='shop-row';
+    const can=player.coins.copper>=p.price;
+    row.innerHTML=`<div class="shop-icon">${p.icon}</div><div class="shop-info"><div class="shop-name">${p.name}</div><div class="shop-desc">${p.desc}</div></div><button class="shop-btn" ${can?'':'disabled'}>${p.price}🥉</button>`;
+    row.querySelector('button').addEventListener('click',()=>{
+      if(player.coins.copper<p.price)return;
+      player.coins.copper-=p.price;player.pet=id;
+      if(id==='horse'){player.mounted=true;toast('🐴 Лошадь куплена!');}
+      else toast(`Питомец: ${p.icon} ${p.name}`);
+      save();refreshTamer();
+    });
+    body.appendChild(row);
+  }
+}
+function toggleWorldMap(){const el=document.getElementById('worldmap-overlay');if(el.classList.contains('open'))closeWorldMap();else openWorldMap();}
+function openWorldMap(){const el=document.getElementById('worldmap-overlay');if(el){el.classList.add('open');updateWorldMapUI();}}
+function closeWorldMap(){const el=document.getElementById('worldmap-overlay');if(el)el.classList.remove('open');}
+document.getElementById('worldmap-overlay').addEventListener('click',e=>{if(e.target.id==='worldmap-overlay')closeWorldMap();});
+function buildWorldMapUI(){
+  const grid=document.getElementById('worldmap-grid');if(!grid)return;
+  grid.style.gridTemplateColumns = `repeat(${GRID_COLS}, 64px)`;
+  grid.innerHTML='';
+  for(let r=0;r<GRID_ROWS;r++)for(let c=0;c<GRID_COLS;c++){
+    const cellChar = getCell(r,c);
+    const cls = {C:'wm-city','1':'wm-middle','2':'wm-danger','3':'wm-death',W:'wm-water'}[cellChar];
+    const icon = {C:'🏛','1':'🌲','2':'⚔','3':'💀',W:'🌊'}[cellChar];
+    const cell=document.createElement('div');
+    cell.className='wm-cell '+cls;
+    cell.style.height='64px';
+    cell.dataset.row=r;cell.dataset.col=c;
+    cell.innerHTML=`<div style="font-size:20px">${icon}</div><div>${r},${c}</div>`;
+    grid.appendChild(cell);
+  }
+}
+function updateWorldMapUI(){
+  const grid=document.getElementById('worldmap-grid');if(!grid)return;
+  grid.querySelectorAll('.wm-cell').forEach(cell=>{cell.classList.toggle('current',+cell.dataset.row===currentLoc.row&&+cell.dataset.col===currentLoc.col&&!currentLoc.interior);});
+}
+buildWorldMapUI();
+function addItem(id,count,durability){
+  const def=ITEMS[id];if(!def)return false;
+  if(def.type==='resource'||def.type==='consumable'){
+    for(const s of player.inventory){if(s.id===id&&s.count<def.stack){const add=Math.min(count,def.stack-s.count);s.count+=add;count-=add;if(count<=0)return true;}}
+    while(count>0){if(player.inventory.length>=INV_MAX)return false;const add=Math.min(count,def.stack);player.inventory.push({id,count:add});count-=add;}
+    return true;
+  }
+  for(let i=0;i<count;i++){if(player.inventory.length>=INV_MAX)return false;player.inventory.push({id,count:1,durability:durability!=null?durability:def.maxDurability});}
+  return true;
+}
+function removeAt(idx,count){const s=player.inventory[idx];if(!s)return;s.count-=count;if(s.count<=0)player.inventory.splice(idx,1);}
+function countItem(id){let n=0;for(const it of player.inventory)if(it.id===id)n+=(it.count||1);return n;}
+function usePotion(){
+  if(player.dead)return;
+  if(player.hp>=getMaxHp()){toast('HP уже полное');return;}
+  const idx=player.inventory.findIndex(s=>s.id==='potion_heal');
+  if(idx<0){toast('Нет зелий');return;}
+  player.hp=Math.min(getMaxHp(),player.hp+ITEMS.potion_heal.heal);
+  removeAt(idx,1);refreshInv();save();
+}
+function equipItem(idx){
+  const s=player.inventory[idx];if(!s)return;
+  const def=ITEMS[s.id];
+  if(def.type==='tool'){
+    const old=player.toolbelt[def.toolType];
+    player.toolbelt[def.toolType]=s;
+    player.inventory.splice(idx,1);
+    if(old)player.inventory.push(old);
+    refreshInv();save();return;
+  }
+  const slot=def.type==='weapon'?'weapon':def.type==='armor'?'armor':def.type==='jewelry'?'jewelry':null;
+  if(!slot)return;
+  const cur=player.equipment[slot];
+  player.equipment[slot]=s;player.inventory.splice(idx,1);
+  if(cur)player.inventory.push(cur);
+  refreshInv();save();
+}
+function unequipSlot(slot){
+  const cur=player.equipment[slot];if(!cur)return;
+  if(player.inventory.length>=INV_MAX){toast('Инвентарь полон');return;}
+  player.inventory.push(cur);player.equipment[slot]=null;
+  refreshInv();save();
+}
+function unequipTool(type){
+  const cur=player.toolbelt[type];if(!cur)return;
+  if(player.inventory.length>=INV_MAX){toast('Инвентарь полон');return;}
+  player.inventory.push(cur);player.toolbelt[type]=null;
+  refreshInv();save();
+}
+function toggleInv(){const el=document.getElementById('inv-overlay');if(el.classList.contains('open'))closeInv();else openInv();}
+function openInv(){const el=document.getElementById('inv-overlay');if(el){el.classList.add('open');refreshInv();}}
+function closeInv(){const el=document.getElementById('inv-overlay');if(el)el.classList.remove('open');document.getElementById('inv-tooltip').style.display='none';}
+document.getElementById('inv-close').addEventListener('click',closeInv);
+document.getElementById('inv-overlay').addEventListener('click',e=>{if(e.target.id==='inv-overlay')closeInv();});
+document.querySelectorAll('.eq-slot').forEach(el=>{
+  el.addEventListener('click',()=>unequipSlot(el.dataset.eq));
+  el.addEventListener('mousemove',e=>showEqTooltip(e,el.dataset.eq));
+  el.addEventListener('mouseleave',()=>document.getElementById('inv-tooltip').style.display='none');
+});
+document.querySelectorAll('.tool-slot').forEach(el=>{
+  el.addEventListener('click',()=>unequipTool(el.dataset.tool));
+});
+function showEqTooltip(e,slot){
+  const eq=player.equipment[slot];const tip=document.getElementById('inv-tooltip');
+  if(!eq){tip.style.display='none';return;}
+  const def=ITEMS[eq.id];
+  let stats='';
+  if(def.type==='weapon')stats=`Урон: <span class="tt-stat">+${(def.damage*eq.durability/def.maxDurability).toFixed(1)}</span>`;
+  else if(def.type==='armor')stats=`HP: <span class="tt-stat">+${Math.round(def.hpBonus*eq.durability/def.maxDurability)}</span>`;
+  else if(def.type==='jewelry')stats=`<span class="tt-stat">${def.bonus==='gold'?'+'+def.amount+'% меди':def.bonus==='damage'?'+'+def.amount+' урон':'+'+def.amount+' HP'}</span>`;
+  tip.innerHTML=`<div class="tt-name">${def.name}</div>${stats}<br><span class="tt-warn">Клик — снять</span>`;
+  tip.style.display='block';tip.style.left=(e.clientX+15)+'px';tip.style.top=(e.clientY+15)+'px';
+}
+function refreshInv(){
+  ['weapon','armor','jewelry'].forEach(slot=>{
+    const eq=player.equipment[slot];
+    const iEl=document.getElementById('eq-'+slot+'-icon');
+    if(iEl){if(eq)iEl.textContent=ITEMS[eq.id].icon;else iEl.textContent='—';}
+    if(slot!=='jewelry'){
+      const dEl=document.getElementById('eq-'+slot+'-dur');
+      if(dEl){if(eq){const pct=eq.durability/ITEMS[eq.id].maxDurability*100;dEl.style.width=pct+'%';dEl.style.background=pct>50?'#4f4':pct>20?'#fa0':'#f44';}else dEl.style.width='0%';}
+    }
+  });
+  document.querySelectorAll('.tool-slot').forEach(el=>{
+    const type=el.dataset.tool;
+    const t=player.toolbelt[type];
+    el.innerHTML='';
+    if(t){
+      el.classList.add('filled');
+      const def=ITEMS[t.id];
+      el.innerHTML=`<div class="tool-icon">${def.icon}</div><div class="tool-tier">${def.tier}</div>`;
+    }else{
+      el.classList.remove('filled');
+      el.innerHTML=`<div class="tool-placeholder">${TOOL_ICONS[type]}</div>`;
+    }
+  });
+  const invGrid=document.getElementById('inv-grid');invGrid.innerHTML='';
+  for(let i=0;i<INV_MAX;i++){
+    const cell=document.createElement('div');
+    const s=player.inventory[i];
+    if(!s){cell.className='inv-slot empty';}
+    else{
+      const def=ITEMS[s.id];
+      cell.className=`inv-slot t${def.tier} ${def.type}`;
+      cell.innerHTML=def.icon;
+      if(s.count>1){const c=document.createElement('span');c.className='count';c.textContent=s.count;cell.appendChild(c);}
+      if(def.maxDurability!=null&&s.durability!=null){
+        const dbar=document.createElement('div');dbar.className='dur';
+        const fill=document.createElement('div');fill.className='dur-fill';
+        const pct=s.durability/def.maxDurability*100;
+        fill.style.width=pct+'%';fill.style.background=pct>50?'#4f4':pct>20?'#fa0':'#f44';
+        dbar.appendChild(fill);cell.appendChild(dbar);
+      }
+      cell.addEventListener('click',()=>{
+        const d=ITEMS[s.id];
+        if(d.type==='consumable'){if(s.id==='potion_heal')usePotion();}
+        else if(d.type==='weapon'||d.type==='armor'||d.type==='jewelry'||d.type==='tool')equipItem(i);
+      });
+      cell.addEventListener('mousemove',e=>showItemTooltip(e,s));
+      cell.addEventListener('mouseleave',()=>document.getElementById('inv-tooltip').style.display='none');
+    }
+    invGrid.appendChild(cell);
+  }
+  document.getElementById('inv-gold').textContent='💰 '+formatCoins(player.coins);
+}
+function showItemTooltip(e,s){
+  const def=ITEMS[s.id];
+  let html=`<div class="tt-name">${def.name}</div>`;
+  if(def.type==='weapon')html+=`Урон: <span class="tt-stat">+${def.damage}</span><br>`;
+  if(def.type==='armor')html+=`HP: <span class="tt-stat">+${def.hpBonus}</span><br>`;
+  if(def.type==='consumable'&&def.heal)html+=`Лечит: <span class="tt-stat">${def.heal} HP</span><br>`;
+  if(def.type==='resource')html+=`<span style="color:#ffd700">Цена: ${def.value}🥉</span><br>`;
+  if(def.type==='tool')html+=`<span style="color:#8f8">Ур. ${def.tier} · добывает до ${Math.min(5,def.tier+1)} ур.</span><br>`;
+  if(def.type==='jewelry')html+=`<span class="tt-stat">${def.bonus==='gold'?'+'+def.amount+'% меди':def.bonus==='damage'?'+'+def.amount+' урон':'+'+def.amount+' HP'}</span><br>`;
+  if(s.durability!=null)html+=`Прочность: ${Math.round(s.durability)}/${def.maxDurability}<br>`;
+  const act=def.type==='consumable'?'Клик — использовать':(def.type==='weapon'||def.type==='armor'||def.type==='jewelry')?'<span class="tt-warn">Клик — надеть</span>':def.type==='tool'?'<span class="tt-warn">Клик — в слот</span>':'';
+  html+=act;
+  const tip=document.getElementById('inv-tooltip');
+  tip.innerHTML=html;tip.style.display='block';
+  tip.style.left=(e.clientX+15)+'px';tip.style.top=(e.clientY+15)+'px';
+}
+function openBlacksmith(){const el=document.getElementById('blacksmith-overlay');if(el){el.classList.add('open');refreshBlacksmith();}}
+function closeBlacksmith(){const el=document.getElementById('blacksmith-overlay');if(el)el.classList.remove('open');}
+document.getElementById('blacksmith-close').addEventListener('click',closeBlacksmith);
+document.getElementById('blacksmith-overlay').addEventListener('click',e=>{if(e.target.id==='blacksmith-overlay')closeBlacksmith();});
+function calcRepairCost(includeInv){
+  let cost=0;
+  for(const slot of['weapon','armor']){const eq=player.equipment[slot];if(!eq)continue;cost+=(ITEMS[eq.id].maxDurability-eq.durability)*REPAIR_COST[slot];}
+  for(const type in player.toolbelt){const t=player.toolbelt[type];if(t)cost+=(ITEMS[t.id].maxDurability-t.durability)*2;}
+  if(includeInv)for(const it of player.inventory){const def=ITEMS[it.id];if(def.type==='weapon')cost+=(def.maxDurability-it.durability)*REPAIR_COST.weapon;else if(def.type==='armor')cost+=(def.maxDurability-it.durability)*REPAIR_COST.armor;else if(def.type==='tool')cost+=(def.maxDurability-it.durability)*2;}
+  return Math.round(cost);
+}
+function refreshBlacksmith(){
+  const a=calcRepairCost(true),e=calcRepairCost(false);
+  document.getElementById('bs-repair-all-cost').textContent=a+'🥉';
+  document.getElementById('bs-repair-eq-cost').textContent=e+'🥉';
+  document.getElementById('bs-repair-all').disabled=(a===0||player.coins.copper<a);
+  document.getElementById('bs-repair-eq').disabled=(e===0||player.coins.copper<e);
+  document.getElementById('bs-gold').textContent=player.coins.copper.toLocaleString();
+}
+document.getElementById('bs-repair-all').addEventListener('click',()=>{
+  const c=calcRepairCost(true);if(c===0||player.coins.copper<c)return;
+  player.coins.copper-=c;
+  for(const slot of['weapon','armor'])if(player.equipment[slot])player.equipment[slot].durability=ITEMS[player.equipment[slot].id].maxDurability;
+  for(const type in player.toolbelt){const t=player.toolbelt[type];if(t)t.durability=ITEMS[t.id].maxDurability;}
+  for(const it of player.inventory){const d=ITEMS[it.id];if(d.type==='weapon'||d.type==='armor'||d.type==='tool')it.durability=d.maxDurability;}
+  toast(`Всё за ${c}🥉`);save();refreshInv();refreshBlacksmith();
+});
+document.getElementById('bs-repair-eq').addEventListener('click',()=>{
+  const c=calcRepairCost(false);if(c===0||player.coins.copper<c)return;
+  player.coins.copper-=c;
+  for(const slot of['weapon','armor'])if(player.equipment[slot])player.equipment[slot].durability=ITEMS[player.equipment[slot].id].maxDurability;
+  for(const type in player.toolbelt){const t=player.toolbelt[type];if(t)t.durability=ITEMS[t.id].maxDurability;}
+  toast(`Экипировка за ${c}🥉`);save();refreshInv();refreshBlacksmith();
+});
+let shopTab='buy',shopSearch='';
+document.getElementById('shop-close').addEventListener('click',closeShop);
+document.getElementById('shop-overlay').addEventListener('click',e=>{if(e.target.id==='shop-overlay')closeShop();});
+document.querySelectorAll('.shop-tab').forEach(tab=>{
+  tab.addEventListener('click',()=>{shopTab=tab.dataset.tab;document.querySelectorAll('.shop-tab').forEach(t=>t.classList.toggle('active',t===tab));refreshShop();});
+});
+document.getElementById('shop-search').addEventListener('input',e=>{shopSearch=e.target.value;refreshShop();});
+function openShop(){
+  shopTab='buy';shopSearch='';document.getElementById('shop-search').value='';
+  document.querySelectorAll('.shop-tab').forEach(t=>t.classList.toggle('active',t.dataset.tab==='buy'));
+  const el=document.getElementById('shop-overlay');if(el){el.classList.add('open');refreshShop();}
+}
+function closeShop(){const el=document.getElementById('shop-overlay');if(el)el.classList.remove('open');}
+function refreshShop(){
+  const shopList=document.getElementById('shop-list');if(!shopList)return;
+  document.getElementById('shop-gold').textContent=player.coins.copper.toLocaleString();
+  shopList.innerHTML='';
+  const q=shopSearch.toLowerCase().trim();
+  if(shopTab==='buy'){
+    for(const entry of SHOP_BUY){
+      const def=ITEMS[entry.id];if(!def)continue;
+      if(q&&!def.name.toLowerCase().includes(q))continue;
+      const can=player.coins.copper>=entry.price;
+      const row=document.createElement('div');row.className='shop-row';
+      const tl=def.type==='resource'?'Ресурс':def.type==='weapon'?'Оружие':def.type==='armor'?'Броня':def.type==='tool'?'Инструмент':def.type==='jewelry'?'Бижутерия':'Расходник';
+      row.innerHTML=`<div class="shop-icon">${def.icon}</div><div class="shop-info"><div class="shop-name">${def.name}</div><div class="shop-desc">T${def.tier} · ${tl}</div></div><button class="shop-btn" ${can?'':'disabled'}>Купить ${entry.price}🥉</button>`;
+      row.querySelector('button').addEventListener('click',()=>{
+        if(player.coins.copper<entry.price)return;
+        if(!addItem(entry.id,1)){toast('Инвентарь полон');return;}
+        player.coins.copper-=entry.price;addXP('trade',1);
+        toast(`Куплено: ${def.name}`);save();refreshShop();refreshInv();
+      });
+      shopList.appendChild(row);
+    }
+    if(shopList.children.length===0)shopList.innerHTML='<div class="shop-empty">Ничего не найдено</div>';
+  }else{
+    const counts={};
+    for(const it of player.inventory)counts[it.id]=(counts[it.id]||0)+(it.count||1);
+    for(const id in counts){
+      const def=ITEMS[id];if(!def)continue;
+      if(q&&!def.name.toLowerCase().includes(q))continue;
+      const price=Math.round(def.value*getTradeBonus());
+      const row=document.createElement('div');row.className='shop-row';
+      const tl=def.type==='resource'?'Ресурс':def.type==='weapon'?'Оружие':def.type==='armor'?'Броня':def.type==='tool'?'Инструмент':def.type==='jewelry'?'Бижутерия':'Расходник';
+      row.innerHTML=`<div class="shop-icon">${def.icon}</div><div class="shop-info"><div class="shop-name">${def.name}</div><div class="shop-desc">T${def.tier} · ${tl} · ${price}🥉/шт</div></div><div class="shop-count">x${counts[id]}</div><button class="shop-btn" data-act="one">+${price}🥉</button><button class="shop-btn" data-act="all">Всё</button>`;
+      row.querySelector('[data-act="one"]').addEventListener('click',()=>sellOne(id));
+      row.querySelector('[data-act="all"]').addEventListener('click',()=>sellAll(id));
+      shopList.appendChild(row);
+    }
+    if(shopList.children.length===0)shopList.innerHTML='<div class="shop-empty">Нечего продавать</div>';
+  }
+}
+function sellOne(id){
+  const idx=player.inventory.findIndex(it=>it.id===id);if(idx<0)return;
+  const def=ITEMS[id];const price=Math.round(def.value*getTradeBonus());
+  player.coins.copper+=price;removeAt(idx,1);addXP('trade',1);toast(`+${price}🥉`);save();refreshShop();refreshInv();
+}
+function sellAll(id){
+  let total=0,cnt=0;
+  for(let i=player.inventory.length-1;i>=0;i--){
+    if(player.inventory[i].id===id){
+      const c=player.inventory[i].count||1;
+      total+=Math.round(ITEMS[id].value*getTradeBonus())*c;cnt+=c;
+      player.inventory.splice(i,1);
+    }
+  }
+  if(total>0){player.coins.copper+=total;addXP('trade',cnt);toast(`+${total}🥉`);save();refreshShop();refreshInv();}
+}
+function openBank(){const el=document.getElementById('bank-overlay');if(el){el.classList.add('open');refreshBank();}}
+function closeBank(){const el=document.getElementById('bank-overlay');if(el)el.classList.remove('open');}
+document.getElementById('bank-close').addEventListener('click',closeBank);
+document.getElementById('bank-overlay').addEventListener('click',e=>{if(e.target.id==='bank-overlay')closeBank();});
+function refreshBank(){
+  const c=player.coins,b=player.bankCoins;
+  document.getElementById('bank-c').textContent=c.copper.toLocaleString();
+  document.getElementById('bank-s').textContent=c.silver.toLocaleString();
+  document.getElementById('bank-g').textContent=c.gold.toLocaleString();
+  document.getElementById('bank-bc').textContent=b.copper.toLocaleString();
+  document.getElementById('bank-bs').textContent=b.silver.toLocaleString();
+  document.getElementById('bank-bg').textContent=b.gold.toLocaleString();
+  const convS=document.getElementById('bank-conv-silver');convS.disabled=c.copper<1000;
+  document.getElementById('bank-conv-silver-status').textContent=convS.disabled?'—':'✓';
+  const convG=document.getElementById('bank-conv-gold');convG.disabled=c.silver<1000;
+  document.getElementById('bank-conv-gold-status').textContent=convG.disabled?'—':'✓';
+  const decS=document.getElementById('bank-dec-silver');decS.disabled=c.silver<1;
+  document.getElementById('bank-dec-silver-status').textContent=decS.disabled?'—':'✓';
+  const decG=document.getElementById('bank-dec-gold');decG.disabled=c.gold<1;
+  document.getElementById('bank-dec-gold-status').textContent=decG.disabled?'—':'✓';
+}
+document.getElementById('bank-conv-silver').addEventListener('click',()=>{if(player.coins.copper<1000)return;player.coins.copper-=1000;player.coins.silver+=1;toast('+1🥈');save();refreshBank();});
+document.getElementById('bank-conv-gold').addEventListener('click',()=>{if(player.coins.silver<1000)return;player.coins.silver-=1000;player.coins.gold+=1;toast('+1🥇');save();refreshBank();});
+document.getElementById('bank-dec-silver').addEventListener('click',()=>{if(player.coins.silver<1)return;player.coins.silver-=1;player.coins.copper+=1000;toast('+1000🥉');save();refreshBank();});
+document.getElementById('bank-dec-gold').addEventListener('click',()=>{if(player.coins.gold<1)return;player.coins.gold-=1;player.coins.silver+=1000;toast('+1000🥈');save();refreshBank();});
+document.getElementById('bank-deposit').addEventListener('click',()=>{player.bankCoins.copper+=player.coins.copper;player.bankCoins.silver+=player.coins.silver;player.bankCoins.gold+=player.coins.gold;player.coins={copper:0,silver:0,gold:0};toast('Всё в банк');save();refreshBank();});
+document.getElementById('bank-withdraw').addEventListener('click',()=>{player.coins.copper+=player.bankCoins.copper;player.coins.silver+=player.bankCoins.silver;player.coins.gold+=player.bankCoins.gold;player.bankCoins={copper:0,silver:0,gold:0};toast('Всё из банка');save();refreshBank();});
+let currentCraft=null;
+function openCraft(key){
+  currentCraft=key;
+  const r=CRAFT_RECIPES[key];
+  document.getElementById('craft-title').textContent=r.icon+' '+r.name;
+  const el=document.getElementById('craft-overlay');if(el){el.classList.add('open');refreshCraft();}
+}
+function closeCraft(){const el=document.getElementById('craft-overlay');if(el)el.classList.remove('open');}
+document.getElementById('craft-close').addEventListener('click',closeCraft);
+document.getElementById('craft-overlay').addEventListener('click',e=>{if(e.target.id==='craft-overlay')closeCraft();});
+function refreshCraft(){
+  if(!currentCraft)return;
+  const r=CRAFT_RECIPES[currentCraft];
+  const body=document.getElementById('craft-body');if(!body)return;body.innerHTML='';
+  for(const recipe of r.recipes){
+    const outDef=ITEMS[recipe.output.id];
+    const canCraft=recipe.inputs.every(inp=>countItem(inp.id)>=inp.count);
+    const inputsHtml=recipe.inputs.map(inp=>{
+      const def=ITEMS[inp.id];const have=countItem(inp.id);const ok=have>=inp.count;
+      return `<span style="color:${ok?'#8f8':'#f88'}">${inp.count} ${def.icon} ${def.name} (${have}/${inp.count})</span>`;
+    }).join(' + ');
+    const div=document.createElement('div');div.className='craft-recipe';
+    div.innerHTML=`<div class="craft-recipe-row"><div class="shop-icon">${outDef.icon}</div><div class="craft-recipe-name">${outDef.name} × ${recipe.output.count}</div><button class="craft-recipe-btn" ${canCraft?'':'disabled'}>Скрафтить</button></div><div class="craft-recipe-cost">${inputsHtml}</div>`;
+    if(canCraft)div.querySelector('.craft-recipe-btn').addEventListener('click',()=>doCraft(recipe));
+    body.appendChild(div);
+  }
+}
+function doCraft(recipe){
+  for(const inp of recipe.inputs)if(countItem(inp.id)<inp.count)return;
+  for(const inp of recipe.inputs){
+    let toRemove=inp.count;
+    for(let i=player.inventory.length-1;i>=0&&toRemove>0;i--){
+      if(player.inventory[i].id===inp.id){
+        const c=player.inventory[i].count||1;
+        const take=Math.min(c,toRemove);
+        player.inventory[i].count-=take;toRemove-=take;
+        if(player.inventory[i].count<=0)player.inventory.splice(i,1);
+      }
+    }
+  }
+  let outCount=recipe.output.count;
+  if(Math.random()<getCraftDoubleChance()){outCount*=2;toast(`✨ Двойной крафт!`);}
+  const outDef=ITEMS[recipe.output.id];
+  if(!addItem(recipe.output.id,outCount))toast('Инвентарь полон');
+  else toast(`Скрафчено: ${outCount} ${outDef.icon} ${outDef.name}`);
+  addXP('crafting',1);
+  save();refreshCraft();refreshInv();
+}
+function openStorage(){const el=document.getElementById('storage-overlay');if(el){el.classList.add('open');refreshStorage();}}
+function closeStorage(){const el=document.getElementById('storage-overlay');if(el)el.classList.remove('open');}
+document.getElementById('storage-close').addEventListener('click',closeStorage);
+document.getElementById('storage-overlay').addEventListener('click',e=>{if(e.target.id==='storage-overlay')closeStorage();});
+function refreshStorage(){
+  const invGrid=document.getElementById('storage-inv-grid');const stGrid=document.getElementById('storage-grid');
+  if(!invGrid||!stGrid)return;
+  invGrid.innerHTML='';
+  for(let i=0;i<INV_MAX;i++){
+    const s=player.inventory[i];
+    const cell=document.createElement('div');
+    if(!s){cell.className='item-cell empty';}
+    else{
+      const def=ITEMS[s.id];cell.className=`item-cell t${def.tier}`;cell.innerHTML=def.icon;
+      if(s.count>1){const c=document.createElement('span');c.className='count';c.textContent=s.count;cell.appendChild(c);}
+      cell.addEventListener('click',()=>{
+        if(storage.length>=STORAGE_MAX){toast('Склад полон');return;}
+        storage.push(s);player.inventory.splice(i,1);save();refreshStorage();refreshInv();
+      });
+    }
+    invGrid.appendChild(cell);
+  }
+  stGrid.innerHTML='';
+  for(let i=0;i<STORAGE_MAX;i++){
+    const s=storage[i];
+    const cell=document.createElement('div');
+    if(!s){cell.className='item-cell empty';}
+    else{
+      const def=ITEMS[s.id];cell.className=`item-cell t${def.tier}`;cell.innerHTML=def.icon;
+      if(s.count>1){const c=document.createElement('span');c.className='count';c.textContent=s.count;cell.appendChild(c);}
+      cell.addEventListener('click',()=>{
+        if(player.inventory.length>=INV_MAX){toast('Инвентарь полон');return;}
+        player.inventory.push(s);storage.splice(i,1);save();refreshStorage();refreshInv();
+      });
+    }
+    stGrid.appendChild(cell);
+  }
+}
+function tryInteract(){
+  if(player.dead)return;
+  if(currentLoc.type==='city'&&!currentLoc.interior){
+    const fd=Math.hypot(player.x-FX,player.y-FY);
+    if(fd<FOUNTAIN_RADIUS+200){throwCoin();return;}
+    const pd=Math.hypot(player.x-PORT_POS.x,player.y-PORT_POS.y);
+    if(pd<200){openPort();return;}
+  }
+  if(!currentLoc.interior)return;
+  const cfg=INTERIORS[currentLoc.interior];
+  if(!cfg.npc)return;
+  const d=Math.hypot(player.x-cfg.npcX,player.y-cfg.npcY);
+  if(d>200)return;
+  openNpcInterface(cfg.npc);
+}
+function autoAttack(){
+  if(player.attackCd>0||player.dead)return;
+  if(currentLoc.type==='city'||currentLoc.interior)return;
+  if(!targetMob||targetMob.dead)return;
+  const dx=targetMob.x-player.x,dy=targetMob.y-player.y;
+  const dist=Math.hypot(dx,dy);
+  if(dist>player.attackRange+targetMob.r)return;
+  player.attackCd=0.42;player.attackDur=0.18;
+  const a=Math.atan2(dy,dx);player.facing=a;player.attackAngle=a;
+  targetMob.hp-=getAttackDamage();
+  targetMob.hitFlash=0.15;
+  const kb=18/Math.max(dist,1);
+  targetMob.x=Math.max(targetMob.r,Math.min(LOC_W-targetMob.r,targetMob.x+dx*kb));
+  targetMob.y=Math.max(targetMob.r,Math.min(LOC_H-targetMob.r,targetMob.y+dy*kb));
+  if(targetMob.hp<=0){
+    targetMob.dead=true;
+    let copper=targetMob.copper||0,silver=targetMob.silver||0;
+    if(player.effect&&player.effect.id==='greedy'&&!targetMob.passive)copper=Math.floor(copper*2);
+    copper=Math.floor(copper*getGoldBonus());
+    let drops;
+    if(targetMob.passive){
+      const knife=player.toolbelt.knife;
+      if(!knife){drops=[];toast('🐾 Нужен нож для кожи');}
+      else if(!canToolGather(knife,targetMob.level)){drops=[];toast(`Нужен нож выше (${targetMob.level} ур.)`);}
+      else{
+        knife.durability-=1;if(knife.durability<=0){delete player.toolbelt.knife;toast('💔 Нож сломался');}
+        const amt = resourceAmount(targetMob.level);
+        drops=[{id:'leather_'+targetMob.level,count:amt}];
+      }
+    }else drops=rollMobDrops(targetMob.zone,targetMob.level);
+    loots.push({x:targetMob.x,y:targetMob.y,copper,silver,items:drops,life:40});
+    addXP('combat',1);
+    targetMob=null;
+  }
+}
+function playerDie(){
+  if(player.dead)return;
+  player.dead=true;
+  closeInv();closeWorldMap();closeShop();closeStorage();closeBlacksmith();closeBank();closeCraft();closeTree();closeTamer();closePort();
+  document.getElementById('school-overlay').classList.remove('open');
+  targetMob=null;moveTarget=null;gatherTarget=null;hideChannelBar();player.mounted=false;
+  const zone=currentLoc.type;
+  let msg='',lostCu=0,lostAg=0,lostAu=0;
+  if(zone==='middle'){
+    for(const s of['weapon','armor'])if(player.equipment[s])player.equipment[s].durability=Math.max(0,player.equipment[s].durability-5);
+    msg='💀 ТЫ УМЕР<br><small>Лёгкая зона — 5% прочности</small>';
+  }else if(zone==='danger'){
+    if(player.inventory.length)bags.push({x:player.x,y:player.y,items:player.inventory.map(s=>({...s})),life:180});
+    const cnt=player.inventory.reduce((a,s)=>a+s.count,0);
+    player.inventory=[];
+    lostCu=Math.min(Math.floor(player.coins.copper*0.01),1000000);player.coins.copper-=lostCu;
+    msg=`💀 ТЫ УМЕР<br><small>Средняя зона<br>Инвентарь выпал (${cnt} шт.)<br>Потеряно: ${lostCu}🥉</small>`;
+  }else if(zone==='death'){
+    lostCu=Math.floor(player.coins.copper*0.05);lostAg=Math.floor(player.coins.silver*0.05);lostAu=Math.floor(player.coins.gold*0.05);
+    player.coins.copper-=lostCu;player.coins.silver-=lostAg;player.coins.gold-=lostAu;
+    const cnt=player.inventory.reduce((a,s)=>a+s.count,0);
+    player.inventory=[];
+    for(const s of['weapon','armor'])if(player.equipment[s])player.equipment[s].durability=0;
+    const parts=[];
+    if(lostCu>0)parts.push(`${lostCu}🥉`);
+    if(lostAg>0)parts.push(`${lostAg}🥈`);
+    if(lostAu>0)parts.push(`${lostAu}🥇`);
+    msg=`💀 ТЫ УМЕР<br><small>ОПАСНАЯ ЗОНА<br>Инвентарь уничтожен (${cnt} шт.)<br>Снаряжение сломано<br>Потеряно: ${parts.join(' ')||'0🥉'}</small>`;
+  }
+  player.hp=0;save();
+  document.getElementById('deathtext').innerHTML=msg;
+  document.getElementById('deathscreen').style.display='flex';
+  let t=3;document.getElementById('rtimer').textContent=t;
+  const iv=setInterval(()=>{t--;document.getElementById('rtimer').textContent=t;if(t<=0){clearInterval(iv);respawn();}},1000);
+}
+function respawn(){
+  player.dead=false;player.hp=getMaxHp();
+  currentLoc.row=1;currentLoc.col=1;currentLoc.interior=null;player.interiorReturn=null;updateLocSize();
+  player.x=SPAWN_X;player.y=SPAWN_Y;
+  player.invuln=2;player.entryCooldown=1.5;player.transitionCooldown=0;
+  gatherTarget=null;hideChannelBar();
+  generateMobs();updateWorldMapUI();rebuildAll();
+  document.getElementById('deathscreen').style.display='none';
+  initCameraNow();save();
+}
+const SAVE_KEY='hardcore_mmo_v16_bigcity';
+function save(){
+  try{
+    localStorage.setItem(SAVE_KEY,JSON.stringify({
+      row:currentLoc.row,col:currentLoc.col,interior:currentLoc.interior,
+      interiorReturn:player.interiorReturn,x:player.x,y:player.y,hp:player.hp,
+      coins:player.coins,bankCoins:player.bankCoins,
+      inventory:player.inventory,equipment:player.equipment,toolbelt:player.toolbelt,
+      storage,effect:player.effect,pet:player.pet,mounted:player.mounted,
+      progression:PROGRESSION
+    }));
+  }catch(e){}
+}
+function load(){
+  try{
+    const raw=localStorage.getItem(SAVE_KEY);
+    if(!raw)return false;
+    const d=JSON.parse(raw);
+    if(d.row!=null&&d.col!=null){currentLoc.row=d.row;currentLoc.col=d.col;}
+    currentLoc.interior=d.interior||null;
+    player.interiorReturn=d.interiorReturn||null;
+    player.x=d.x;player.y=d.y;player.hp=d.hp;
+    if(currentLoc.interior){currentLoc.interior=null;updateLocSize();player.x=SPAWN_X;player.y=SPAWN_Y;}
+    if(d.coins)player.coins=d.coins;
+    player.bankCoins=d.bankCoins||{copper:0,silver:0,gold:0};
+    player.inventory=d.inventory||[];
+    storage=d.storage||[];
+    player.equipment=d.equipment||{weapon:null,armor:null,jewelry:null};
+    if(!player.equipment.jewelry)player.equipment.jewelry=null;
+    player.toolbelt=d.toolbelt||{axe:null,pickaxe:null,knife:null,sickle:null,hammer:null};
+    player.effect=d.effect||null;
+    if(player.effect&&Date.now()>player.effect.endsAt)player.effect=null;
+    player.pet=d.pet||null;
+    player.mounted=(d.mounted&&player.pet==='horse')||false;
+    if(d.progression)for(const k in PROGRESSION)if(d.progression[k])Object.assign(PROGRESSION[k],d.progression[k]);
+    return true;
+  }catch(e){return false;}
+}
+if(!load()){
+  player.equipment.weapon={id:'sword_1',durability:100};
+  player.equipment.armor={id:'armor_1',durability:100};
+  player.equipment.jewelry=null;
+  player.toolbelt.axe={id:'axe_1',durability:100};
+  player.toolbelt.pickaxe={id:'pickaxe_1',durability:100};
+  player.toolbelt.knife={id:'knife_1',durability:100};
+  player.toolbelt.sickle={id:'sickle_1',durability:100};
+  player.toolbelt.hammer={id:'hammer_1',durability:100};
+  addItem('potion_heal',3);
+  save();
+}
+updateLocSize();
+generateMobs();updateWorldMapUI();ensureNotInFountain();
+setInterval(save,5000);
+addEventListener('beforeunload',save);
+let lastT=performance.now();
+function loop(now){
+  const dt=Math.min((now-lastT)/1000,0.05);
+  lastT=now;
+  update(dt);syncDynamic();updateCamera(dt);
+  renderer.render(scene,camera);
+  renderMinimap();
+  requestAnimationFrame(loop);
+}
+function update(dt){
+  if(loadingActive)return;
+  if(player.effect&&Date.now()>player.effect.endsAt){toast(`Эффект закончился`);player.effect=null;save();}
+  if(player.transitionCooldown>0)player.transitionCooldown-=dt;
+  if(player.entryCooldown>0)player.entryCooldown-=dt;
+  const maxHp=getMaxHp();
+  if(player.hp>maxHp)player.hp=maxHp;
+  if(!player.dead){
+    if((currentLoc.type==='city'||currentLoc.interior)&&player.hp<maxHp)player.hp=Math.min(maxHp,player.hp+8*dt);
+    if(player.effect&&player.effect.id==='regen')player.hp=Math.min(maxHp,player.hp+3*dt);
+    const prevX=player.x,prevY=player.y;
+    let moved=false,wx=0,wz=0;
+    if(keys['w']||keys['ц']){wx-=0.707;wz-=0.707;}
+    if(keys['s']||keys['ы']){wx+=0.707;wz+=0.707;}
+    if(keys['a']||keys['ф']){wx-=0.707;wz+=0.707;}
+    if(keys['d']||keys['в']){wx+=0.707;wz-=0.707;}
+    const spd=getSpeed();
+    if(wx!==0||wz!==0){
+      moveTarget=null;targetMob=null;
+      if(gatherTarget){gatherTarget=null;gatherProgress=0;hideChannelBar();}
+      const l=Math.hypot(wx,wz);wx/=l;wz/=l;
+      player.x+=wx*spd*dt;player.y+=wz*spd*dt;
+      player.facing=Math.atan2(wz,wx);moved=true;
+    }else if(targetMob&&!targetMob.dead){
+      const dx=targetMob.x-player.x,dy=targetMob.y-player.y;
+      const d=Math.hypot(dx,dy);
+      player.facing=Math.atan2(dy,dx);
+      const stop=player.attackRange*0.85+targetMob.r;
+      if(d>stop){const step=Math.min(spd*dt,d-stop);player.x+=dx/d*step;player.y+=dy/d*step;moved=true;}
+    }else if(moveTarget){
+      const dx=moveTarget.x-player.x,dy=moveTarget.y-player.y;
+      const d=Math.hypot(dx,dy);
+      if(d<6)moveTarget=null;
+      else{const step=Math.min(spd*dt,d);player.x+=dx/d*step;player.y+=dy/d*step;player.facing=Math.atan2(dy,dx);moved=true;}
+    }
+    if(moved){
+      if(inSolid(player.x,player.y,player.r)){
+        if(!inSolid(prevX,player.y,player.r))player.x=prevX;
+        else if(!inSolid(player.x,prevY,player.r))player.y=prevY;
+        else{player.x=prevX;player.y=prevY;moveTarget=null;}
+      }
+    }
+    if(!currentLoc.interior){
+      player.x=Math.max(player.r,Math.min(LOC_W-player.r,player.x));
+      player.y=Math.max(player.r,Math.min(LOC_H-player.r,player.y));
+    }
+    if (currentLoc.type === 'city' && player.entryCooldown <= 0) {
+      for (const b of getAllBuildings()) {
+        const door = getBuildingDoor(b);
+        if (Math.hypot(player.x-door.x, player.y-door.y) < 70) {
+          enterInterior(b.interior, door); return;
+        }
+      }
+    }
+    if(gatherTarget){
+      if(!gatherTarget.alive){gatherTarget=null;gatherProgress=0;hideChannelBar();}
+      else{
+        const d=Math.hypot(player.x-gatherTarget.x,player.y-gatherTarget.y);
+        if(d<80){
+          moveTarget=null;
+          const cfg=NODE_TYPES[gatherTarget.type];
+          const gTime=cfg.gatherTime*getGatherTimeBonus();
+          gatherProgress+=dt;
+          updateChannelBar(`${cfg.icon} Сбор: ${cfg.name} [${gatherTarget.tier}]...`,gatherProgress/gTime);
+          if(gatherProgress>=gTime){
+            const amt = resourceAmount(gatherTarget.tier);
+            const itemId=cfg.resource+'_'+gatherTarget.tier;
+            if(addItem(itemId,amt))toast(`+${amt} ${ITEMS[itemId].icon} ${ITEMS[itemId].name}`);
+            else toast('Инвентарь полон');
+            const tool=player.toolbelt[cfg.tool];
+            if(tool){tool.durability-=1;if(tool.durability<=0){delete player.toolbelt[cfg.tool];toast(`💔 ${TOOL_NAMES[cfg.tool]} сломался`);}}
+            addXP('gathering',1);
+            const mesh=nodeMeshMap.get(gatherTarget);
+            if(mesh){staticGroup.remove(mesh);disposeMesh(mesh);nodeMeshMap.delete(gatherTarget);}
+            gatherTarget.alive=false;
+            gatherTarget.respawnTimer=respawnTime(gatherTarget.tier);
+            const stump = createStumpMesh(gatherTarget);
+            if (stump) { staticGroup.add(stump); gatherTarget.respawnedMesh = stump; }
+            gatherTarget=null;gatherProgress=0;hideChannelBar();
+            save();refreshInv();
+          }
+        }else{gatherProgress=0;hideChannelBar();}
+      }
+    }
+    if(!currentLoc.interior&&player.transitionCooldown<=0){
+      for(const z of getTransitionZones()){
+        if(player.x>z.x&&player.x<z.x+z.w&&player.y>z.y&&player.y<z.y+z.h){
+          doTransitionWithLoading(z.nr,z.nc);return;
+        }
+      }
+    }
+    if(currentLoc.interior){
+      const cfg=INTERIORS[currentLoc.interior];
+      if(player.y>cfg.h-40){exitInterior();return;}
+    }
+    autoAttack();
+    player.attackCd=Math.max(0,player.attackCd-dt);
+    player.attackDur=Math.max(0,player.attackDur-dt);
+    player.invuln=Math.max(0,player.invuln-dt);
+  }
+  for(const node of nodes){
+    if(!node.alive){
+      node.respawnTimer-=dt*1000;
+      if(node.respawnTimer<=0){
+        if (node.respawnedMesh) { staticGroup.remove(node.respawnedMesh); disposeMesh(node.respawnedMesh); node.respawnedMesh=null; }
+        node.alive=true;
+        if(!nodeMeshMap.has(node)){const mesh=createNodeMesh(node);staticGroup.add(mesh);nodeMeshMap.set(node,mesh);}
+      }
+    }
+  }
+  for(const mob of mobs){
+    if(mob.dead)continue;
+    mob.hitFlash=Math.max(0,mob.hitFlash-dt);
+    const maxDist = 350;
+    const distFromSpawn = Math.hypot(mob.x-mob.spawnX, mob.y-mob.spawnY);
+    if(mob.passive){
+      if(!player.dead){
+        const dx=player.x-mob.x,dy=player.y-mob.y;const d=Math.hypot(dx,dy);
+        if(d<250&&d>20&&distFromSpawn<maxDist){const nx=mob.x-dx/d*mob.speed*dt,ny=mob.y-dy/d*mob.speed*dt;mob.x=Math.max(mob.r,Math.min(LOC_W-mob.r,nx));mob.y=Math.max(mob.r,Math.min(LOC_H-mob.r,ny));mob.wanderTimer=0;mob.facing=Math.atan2(dy,dx);continue;}
+      }
+      mob.wanderTimer-=dt;
+      if(mob.wanderTimer<=0){mob.wanderAngle=Math.random()*Math.PI*2;mob.wanderTimer=1+Math.random()*2;}
+      const nx=mob.x+Math.cos(mob.wanderAngle)*mob.speed*0.3*dt;
+      const ny=mob.y+Math.sin(mob.wanderAngle)*mob.speed*0.3*dt;
+      if(nx>mob.r&&ny>mob.r&&nx<LOC_W-mob.r&&ny<LOC_H-mob.r&&Math.hypot(nx-mob.spawnX,ny-mob.spawnY)<maxDist){mob.x=nx;mob.y=ny;mob.facing=Math.atan2(Math.sin(mob.wanderAngle),Math.cos(mob.wanderAngle));}else mob.wanderAngle+=Math.PI;
+      continue;
+    }
+    mob.attackCd=Math.max(0,mob.attackCd-dt);
+    let chasing=false;
+    if(!player.dead){
+      const dx=player.x-mob.x,dy=player.y-mob.y;const d=Math.hypot(dx,dy);
+      if(d<mob.aggroRange&&distFromSpawn<maxDist){
+        chasing=true;
+        mob.facing=Math.atan2(dy,dx);
+        const nx=mob.x+dx/d*mob.speed*dt,ny=mob.y+dy/d*mob.speed*dt;
+        mob.x=Math.max(mob.r,Math.min(LOC_W-mob.r,nx));
+        mob.y=Math.max(mob.r,Math.min(LOC_H-mob.r,ny));
+        if(d<mob.attackRange+player.r&&mob.attackCd<=0&&player.invuln<=0){
+          mob.attackCd=1.2;player.hp-=mob.damage;player.invuln=0.6;
+          if(player.hp<=0)playerDie();
+        }
+      }else if (distFromSpawn >= maxDist) {
+        const dsx = mob.spawnX - mob.x, dsy = mob.spawnY - mob.y;
+        const ds = Math.hypot(dsx, dsy);
+        if (ds > 10) { mob.x += dsx/ds * mob.speed * dt; mob.y += dsy/ds * mob.speed * dt; mob.facing = Math.atan2(dsy, dsx); }
+      }
+    }
+    if(!chasing && distFromSpawn < maxDist){
+      mob.wanderTimer-=dt;
+      if(mob.wanderTimer<=0){mob.wanderAngle=Math.random()*Math.PI*2;mob.wanderTimer=1+Math.random()*2;}
+      const nx=mob.x+Math.cos(mob.wanderAngle)*mob.speed*0.4*dt;
+      const ny=mob.y+Math.sin(mob.wanderAngle)*mob.speed*0.4*dt;
+      if(nx>mob.r&&ny>mob.r&&nx<LOC_W-mob.r&&ny<LOC_H-mob.r&&Math.hypot(nx-mob.spawnX,ny-mob.spawnY)<maxDist){mob.x=nx;mob.y=ny;mob.facing=Math.atan2(Math.sin(mob.wanderAngle),Math.cos(mob.wanderAngle));}else mob.wanderAngle+=Math.PI;
+    }
+  }
+  const cfg=currentLoc.interior?null:LOC_TYPES[currentLoc.type];
+  const maxMobs=cfg?.mobCount||0,maxAnimals=cfg?.animalCount||0;
+  let hc=0,ac=0;
+  for(let i=mobs.length-1;i>=0;i--){if(mobs[i].dead){mobs.splice(i,1);continue;}if(mobs[i].passive)ac++;else hc++;}
+  while(hc<maxMobs){
+    const lvl=pickLevel(cfg);
+    const m=createMob(200+Math.random()*(LOC_W-400),200+Math.random()*(LOC_H-400),currentLoc.type,lvl);
+    if(m){mobs.push(m);hc++;}else break;
+  }
+  while(ac<maxAnimals){mobs.push(createAnimal(200+Math.random()*(LOC_W-400),200+Math.random()*(LOC_H-400),pickLevel(cfg)));ac++;}
+  for(let i=loots.length-1;i>=0;i--){
+    const l=loots[i];l.life-=dt;
+    if(l.life<=0){loots.splice(i,1);continue;}
+    if(!player.dead&&Math.hypot(l.x-player.x,l.y-player.y)<player.r+30){
+      player.coins.copper+=l.copper||0;player.coins.silver+=l.silver||0;
+      for(const it of l.items)if(!addItem(it.id,it.count||1,it.durability))toast('Инвентарь полон');
+      loots.splice(i,1);save();refreshInv();
+    }
+  }
+  for(let i=bags.length-1;i>=0;i--){
+    const b=bags[i];b.life-=dt;
+    if(b.life<=0){bags.splice(i,1);continue;}
+    if(!player.dead&&Math.hypot(b.x-player.x,b.y-player.y)<player.r+35){
+      let picked=0;
+      for(const it of b.items)if(addItem(it.id,it.count||1,it.durability))picked+=it.count||1;
+      if(picked>0){toast(`Подобрано: ${picked} шт.`);save();refreshInv();}
+      bags.splice(i,1);
+    }
+  }
+  document.getElementById('hpfill').style.width=(Math.max(0,player.hp)/maxHp*100)+'%';
+  document.getElementById('hptext').textContent=Math.max(0,Math.ceil(player.hp))+' / '+Math.round(maxHp);
+  document.getElementById('coins').textContent='💰 '+formatCoins(player.coins);
+  const petEl=document.getElementById('pet-display');
+  if(player.pet){const p=PETS[player.pet];petEl.style.display='block';petEl.textContent=`${p.icon} ${p.name}${player.mounted?' 🏇':''}`;}
+  else petEl.style.display='none';
+  let locName,hudColor;
+  if(currentLoc.interior){const ic=INTERIORS[currentLoc.interior];locName=`${ic.icon} ${ic.name}`;hudColor='#fa8';}
+  else{
+    const c=LOC_TYPES[currentLoc.type];
+    const cityName = isCity(currentLoc.row,currentLoc.col) ? (CITY_NAMES_MAP[currentLoc.row+','+currentLoc.col] || c.name) : c.name;
+    locName=`${c.icon} ${cityName} (${currentLoc.row},${currentLoc.col}) ${c.levelMin>0?'['+c.levelMin+'-'+c.levelMax+']':''}`;
+    hudColor=c.hudColor;
+  }
+  document.getElementById('locname').textContent=locName;
+  document.getElementById('locname').style.color=hudColor;
+  const effEl=document.getElementById('effect-display');
+  if(player.effect){
+    const left=Math.max(0,Math.floor((player.effect.endsAt-Date.now())/1000));
+    const m=Math.floor(left/60),s=left%60;
+    effEl.style.display='block';effEl.style.color=player.effect.type==='buff'?'#8f8':'#f88';
+    effEl.textContent=`✨ ${player.effect.icon} ${player.effect.name} (${m}:${s.toString().padStart(2,'0')})`;
+  }else effEl.style.display='none';
+  const cdEl=document.getElementById('cooldown-display');
+  if(player.transitionCooldown>0){cdEl.style.display='block';cdEl.textContent=`🚫 Переход через ${Math.ceil(player.transitionCooldown)}с`;}
+  else cdEl.style.display='none';
+  document.getElementById('target').textContent=targetMob?(targetMob.passive?'🎯 Животное':'🎯 Цель ['+targetMob.level+']'):'';
+}
+const NODE_MINIMAP_COLORS={tree:'#2a6a1a',rock:'#7a7a7a',ore:'#ff8800',bush:'#4a9a3a'};
+function renderMinimap(){
+  const W=minimap.width,H=minimap.height;
+  const sx=W/LOC_W,sy=H/LOC_H;
+  const zoneBg=currentLoc.interior?'#2a1a0a':{city:'#2a5a2a',middle:'#4a6a1a',danger:'#5a3510',death:'#2a0a0a',water:'#1a3a6a'}[currentLoc.type];
+  mctx.fillStyle=zoneBg;mctx.fillRect(0,0,W,H);
+  mctx.strokeStyle=currentLoc.interior?'#ffaa66':{city:'#88ff88',middle:'#aaff88',danger:'#ff8844',death:'#ff3333',water:'#4488ff'}[currentLoc.type];
+  mctx.lineWidth=2;mctx.strokeRect(0,0,W,H);
+  if(currentLoc.type==='city'&&!currentLoc.interior){
+    mctx.fillStyle='#5a5040';
+    for(const r of CITY.roads)mctx.fillRect(r.x*sx,r.y*sy,r.w*sx,r.h*sy);
+    for(const b of getAllBuildings()){
+      mctx.fillStyle='#'+b.color.toString(16).padStart(6,'0');
+      mctx.fillRect(b.x*sx,b.y*sy,b.w*sx,b.h*sy);
+      const door = getBuildingDoor(b);
+      mctx.fillStyle='#ffaa00';
+      mctx.beginPath();mctx.arc(door.x*sx,door.y*sy,3,0,Math.PI*2);mctx.fill();
+    }
+    mctx.fillStyle='#6a5a4a';
+    for(const w of CITY.walls)mctx.fillRect(w.x*sx,w.y*sy,w.w*sx,w.h*sy);
+    mctx.fillStyle='#ffff00';
+    for(const g of CITY.gates)mctx.fillRect(g.x*sx,g.y*sy,g.w*sx,g.h*sy);
+    mctx.fillStyle='#44aaff';
+    mctx.beginPath();mctx.arc(FX*sx,FY*sy,6,0,Math.PI*2);mctx.fill();
+    mctx.strokeStyle='#fff';mctx.lineWidth=1;mctx.stroke();
+    mctx.fillStyle='#88aaff';
+    mctx.beginPath();mctx.arc(PORT_POS.x*sx,PORT_POS.y*sy,5,0,Math.PI*2);mctx.fill();
+  }
+  if(currentLoc.interior){
+    const cfg=INTERIORS[currentLoc.interior];
+    mctx.strokeStyle='#8a7a6a';mctx.lineWidth=3;
+    mctx.strokeRect(20*sx,20*sy,(cfg.w-40)*sx,(cfg.h-40)*sy);
+    if(cfg.npc){
+      mctx.fillStyle='#'+NPCS[cfg.npc].color.toString(16).padStart(6,'0');
+      mctx.beginPath();mctx.arc(cfg.npcX*sx,cfg.npcY*sy,4,0,Math.PI*2);mctx.fill();
+    }
+    mctx.fillStyle='#44ff44';
+    mctx.beginPath();mctx.arc(cfg.w/2*sx,(cfg.h-80)*sy,4,0,Math.PI*2);mctx.fill();
+  }
+  for(const node of nodes){if(!node.alive)continue;mctx.fillStyle=NODE_MINIMAP_COLORS[node.type]||'#fff';mctx.fillRect(node.x*sx-1,node.y*sy-1,2,2);}
+  mctx.fillStyle='#a0a06a';
+  for(const m of mobs)if(!m.dead&&m.passive)mctx.fillRect(m.x*sx-1,m.y*sy-1,2,2);
+  mctx.fillStyle='#f33';
+  for(const m of mobs)if(!m.dead&&!m.passive)mctx.fillRect(m.x*sx-1,m.y*sy-1,2,2);
+  mctx.fillStyle='#ffd700';
+  for(const b of bags)mctx.fillRect(b.x*sx-2,b.y*sy-2,4,4);
+  mctx.fillStyle='#4af';
+  mctx.beginPath();mctx.arc(player.x*sx,player.y*sy,3,0,Math.PI*2);mctx.fill();
+  mctx.strokeStyle='#fff';mctx.lineWidth=1;mctx.stroke();
+}
+</script>
+</body>
+</html>
